@@ -577,6 +577,80 @@ class StockYSeguridadTests {
         return ((Number) JsonPath.read(json, "$.presentaciones[1].id")).longValue();
     }
 
+    // ---------- reportes ----------
+
+    @Test
+    void elReporteRestaCostosGastosYFletesPeroNoLoAnulado() throws Exception {
+        String antes = reporte();
+        long variante = producto("UNIDAD", false); // cuesta 5
+        comprar(variante, "10", null).andExpect(status().isOk());
+        Compra compra = compras.findAll().getLast();
+        compra.setCostoFlete(new BigDecimal("3"));
+        compras.save(compra);
+        long anulada = idVenta(vender(variante, "1"));
+        anular(anulada, admin).andExpect(status().isOk());
+        vender(variante, "4").andExpect(status().isOk());
+        pedir(HttpMethod.POST, "/api/gastos", vendedor, "{\"descripcion\":\"Luz\",\"monto\":2.5,\"categoria\":\"OTROS\"}").andExpect(status().isOk());
+
+        // El costo queda fijo aunque después suba
+        Producto producto = variantes.findById(variante).orElseThrow().getProducto();
+        producto.setPrecioCompra(new BigDecimal("9"));
+        productos.save(producto);
+
+        String despues = reporte();
+        assertSubio(antes, despues, "cantidadVentas", "1");
+        assertSubio(antes, despues, "ventas", "40");
+        assertSubio(antes, despues, "costo", "20");
+        assertSubio(antes, despues, "gastos", "2.5");
+        assertSubio(antes, despues, "fletes", "3");
+        assertSubio(antes, despues, "gananciaNeta", "14.5");
+        List<Number> ganancia = JsonPath.read(despues, "$.productos[?(@.nombre == '" + producto.getNombre() + " (UNIDAD)')].ganancia");
+        assertEquals(20.0, ganancia.getFirst().doubleValue());
+    }
+
+    @Test
+    void elPdfYElExcelSalenConLasMismasCifras() throws Exception {
+        long variante = producto("UNIDAD", false);
+        comprar(variante, "10", null).andExpect(status().isOk());
+        vender(variante, "2").andExpect(status().isOk());
+        double ventas = ((Number) JsonPath.read(reporte(), "$.resumen.ventas")).doubleValue();
+
+        byte[] pdf = archivo("pdf", LocalDate.now().minusDays(20), admin).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertEquals("%PDF", new String(pdf, 0, 4, StandardCharsets.US_ASCII));
+
+        byte[] excel = archivo("excel", LocalDate.now().minusDays(20), admin).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var libro = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(excel))) {
+            assertEquals(4, libro.getNumberOfSheets());
+            for (String hoja : List.of("Ventas por día", "Productos")) {
+                var filas = libro.getSheet(hoja);
+                assertEquals(ventas, filas.getRow(filas.getLastRowNum()).getCell(2).getNumericCellValue(), 0.001, hoja);
+            }
+        }
+
+        // Sin datos y por meses también salen
+        for (String tipo : List.of("pdf", "excel")) {
+            archivo(tipo, LocalDate.now().minusYears(1), admin).andExpect(status().isOk());
+            pedir(HttpMethod.GET, "/api/reportes/" + tipo + "?desde=2020-01-01&hasta=2020-01-01", admin, null).andExpect(status().isOk());
+            archivo(tipo, LocalDate.now(), vendedor).andExpect(status().isForbidden());
+        }
+        archivo("pdf", LocalDate.now().plusDays(1), admin).andExpect(status().isBadRequest());
+    }
+
+    String reporte() throws Exception {
+        return pedir(HttpMethod.GET, "/api/reportes?desde=" + LocalDate.now() + "&hasta=" + LocalDate.now(), admin, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    ResultActions archivo(String tipo, LocalDate desde, String token) throws Exception {
+        return pedir(HttpMethod.GET, "/api/reportes/" + tipo + "?desde=" + desde + "&hasta=" + LocalDate.now(), token, null);
+    }
+
+    void assertSubio(String antes, String despues, String campo, String cuanto) {
+        BigDecimal a = new BigDecimal(JsonPath.read(antes, "$.resumen." + campo).toString());
+        BigDecimal b = new BigDecimal(JsonPath.read(despues, "$.resumen." + campo).toString());
+        assertEquals(0, new BigDecimal(cuanto).compareTo(b.subtract(a)), campo + ": " + b.subtract(a));
+    }
+
     // ---------- pagos a proveedores ----------
 
     @Test

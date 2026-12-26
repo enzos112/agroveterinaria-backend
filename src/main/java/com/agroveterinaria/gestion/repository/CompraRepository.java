@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.repository;
 
+import java.math.BigDecimal;
 import com.agroveterinaria.gestion.model.Compra;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,4 +29,7 @@ public interface CompraRepository extends JpaRepository<Compra, Long> {
             "FROM Compra c WHERE c.estadoPago IN ('DEUDA', 'PARCIAL') " +
             "GROUP BY c.proveedor.id, c.proveedor.nombreEmpresa")
     List<DeudaProveedorDTO> obtenerDeudasPorProveedor();
+
+    @Query("SELECT COALESCE(SUM(c.costoFlete), 0) FROM Compra c WHERE c.fechaCompra BETWEEN :desde AND :hasta")
+    BigDecimal sumarFletes(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 }

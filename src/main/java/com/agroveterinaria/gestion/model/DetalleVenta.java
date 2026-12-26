@@ -44,6 +44,10 @@ public class DetalleVenta {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitarioVenta;
 
+    /** Lo que costaba al venderlo. Vacío en los servicios y en las ventas anteriores a este dato. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal costoUnitario;
+
     @NotNull
     @PositiveOrZero
     @Column(nullable = false, precision = 10, scale = 2)

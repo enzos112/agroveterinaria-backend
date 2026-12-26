@@ -1,0 +1,110 @@
+package com.agroveterinaria.gestion.service.impl;
+
+import com.agroveterinaria.gestion.model.Gasto.CategoriaGasto;
+import com.agroveterinaria.gestion.reporte.LineaVendida;
+import com.agroveterinaria.gestion.reporte.Reporte;
+import com.agroveterinaria.gestion.reporte.Reporte.*;
+import com.agroveterinaria.gestion.repository.CompraRepository;
+import com.agroveterinaria.gestion.repository.DetalleVentaRepository;
+import com.agroveterinaria.gestion.repository.GastoRepository;
+import com.agroveterinaria.gestion.service.ReporteService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static com.agroveterinaria.gestion.reporte.Reporte.*;
+
+@Service
+@RequiredArgsConstructor
+public class ReporteServiceImpl implements ReporteService {
+
+    /** Con más días que estos, el detalle va por meses. */
+    private static final int MAX_DIAS = 62;
+
+    private final DetalleVentaRepository detalleVentaRepository;
+    private final GastoRepository gastoRepository;
+    private final CompraRepository compraRepository;
+
+    // shortcut: suma en memoria cada línea vendida; pasar las sumas a SQL si un año llega a cientos de miles de líneas
+    @Override
+    @Transactional(readOnly = true)
+    public Reporte generar(LocalDate desde, LocalDate hasta) {
+        if (hasta.isBefore(desde)) throw new IllegalArgumentException("La fecha «Hasta» debe ser igual o posterior a «Desde».");
+        if (desde.plusYears(3).isBefore(hasta)) throw new IllegalArgumentException("Elige un rango de 3 años como máximo.");
+
+        var inicio = desde.atStartOfDay();
+        var fin = hasta.plusDays(1).atStartOfDay();
+        List<LineaVendida> lineas = detalleVentaRepository.vendidoEntre(inicio, fin);
+        List<GastoHecho> gastos = gastoRepository.findByFechaGreaterThanEqualAndFechaLessThanOrderByFecha(inicio, fin).stream()
+                .map(g -> new GastoHecho(g.getFecha(), g.getDescripcion(), g.getCategoria() != null ? g.getCategoria() : CategoriaGasto.OTROS,
+                        BigDecimal.valueOf(g.getMonto()).setScale(2, RoundingMode.HALF_UP)))
+                .toList();
+        boolean porMes = ChronoUnit.DAYS.between(desde, hasta) >= MAX_DIAS;
+
+        return new Reporte(desde, hasta, resumen(lineas, gastos, compraRepository.sumarFletes(desde, hasta)), porMes,
+                periodos(lineas, desde, hasta, porMes), productos(lineas), porCategoria(gastos), gastos);
+    }
+
+    private static Resumen resumen(List<LineaVendida> lineas, List<GastoHecho> gastos, BigDecimal fletes) {
+        long cantidad = contarVentas(lineas);
+        BigDecimal ventas = sumar(lineas, LineaVendida::subtotal);
+        BigDecimal costo = sumar(lineas, LineaVendida::costo);
+        BigDecimal bruta = ventas.subtract(costo);
+        BigDecimal gastado = sumar(gastos, GastoHecho::monto);
+        return new Resumen(cantidad, ventas, costo, bruta, margen(bruta, ventas), gastado, fletes,
+                bruta.subtract(gastado).subtract(fletes),
+                cantidad == 0 ? BigDecimal.ZERO : ventas.divide(BigDecimal.valueOf(cantidad), 2, RoundingMode.HALF_UP),
+                lineas.stream().filter(LineaVendida::costoAproximado).count());
+    }
+
+    /** Incluye los días o meses sin ventas, para que el gráfico no los esconda. */
+    private static List<Periodo> periodos(List<LineaVendida> lineas, LocalDate desde, LocalDate hasta, boolean porMes) {
+        Map<LocalDate, List<LineaVendida>> porFecha = lineas.stream().collect(Collectors.groupingBy(l -> {
+            LocalDate dia = l.fecha().toLocalDate();
+            return porMes ? dia.withDayOfMonth(1) : dia;
+        }));
+        LocalDate primero = porMes ? desde.withDayOfMonth(1) : desde;
+        return Stream.iterate(primero, f -> !f.isAfter(hasta), f -> porMes ? f.plusMonths(1) : f.plusDays(1)).map(fecha -> {
+            List<LineaVendida> suyas = porFecha.getOrDefault(fecha, List.of());
+            BigDecimal ventas = sumar(suyas, LineaVendida::subtotal), costo = sumar(suyas, LineaVendida::costo);
+            return new Periodo(fecha, contarVentas(suyas), ventas, costo, ventas.subtract(costo));
+        }).toList();
+    }
+
+    /** De mayor a menor venta en soles: kilos y sacos no se pueden comparar por cantidad. */
+    private static List<ProductoVendido> productos(List<LineaVendida> lineas) {
+        return lineas.stream().collect(Collectors.groupingBy(LineaVendida::nombre)).entrySet().stream().map(e -> {
+            BigDecimal ventas = sumar(e.getValue(), LineaVendida::subtotal);
+            BigDecimal costo = sumar(e.getValue(), LineaVendida::costo);
+            BigDecimal ganancia = ventas.subtract(costo);
+            return new ProductoVendido(e.getKey(), sumar(e.getValue(), LineaVendida::cantidad), ventas, costo, ganancia, margen(ganancia, ventas));
+        }).sorted(Comparator.comparing(ProductoVendido::ventas).reversed().thenComparing(ProductoVendido::nombre)).toList();
+    }
+
+    private static List<GastoCategoria> porCategoria(List<GastoHecho> gastos) {
+        return gastos.stream().collect(Collectors.groupingBy(GastoHecho::categoria)).entrySet().stream()
+                .map(e -> new GastoCategoria(e.getKey(), e.getValue().size(), sumar(e.getValue(), GastoHecho::monto)))
+                .sorted(Comparator.comparing(GastoCategoria::monto).reversed()).toList();
+    }
+
+    private static long contarVentas(List<LineaVendida> lineas) {
+        return lineas.stream().map(LineaVendida::ventaId).distinct().count();
+    }
+
+    private static BigDecimal margen(BigDecimal ganancia, BigDecimal ventas) {
+        return ventas.signum() == 0 ? BigDecimal.ZERO : ganancia.divide(ventas, 4, RoundingMode.HALF_UP);
+    }
+
+    private static <T> BigDecimal sumar(Collection<T> filas, Function<T, BigDecimal> valor) {
+        return filas.stream().map(valor).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+}

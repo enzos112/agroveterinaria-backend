@@ -94,6 +94,7 @@ public class VentaServiceImpl implements VentaService {
                     throw new IllegalArgumentException("El precio de " + variante.getProducto().getNombre()
                             + " (" + variante.getNombreVariante() + ") no puede bajar de S/ " + minimo + ".");
                 }
+                detalle.setCostoUnitario(minimo);
 
                 detalleVentaRepository.save(detalle);
                 inventarioService.vender(detalle);

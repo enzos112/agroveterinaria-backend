@@ -1,0 +1,46 @@
+package com.agroveterinaria.gestion.controller;
+
+import com.agroveterinaria.gestion.reporte.Reporte;
+import com.agroveterinaria.gestion.reporte.ReporteExcel;
+import com.agroveterinaria.gestion.reporte.ReportePdf;
+import com.agroveterinaria.gestion.service.ReporteService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+
+@RestController
+@RequestMapping("/api/reportes")
+@RequiredArgsConstructor
+public class ReporteController {
+
+    private static final String EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+    private final ReporteService reporteService;
+
+    @GetMapping
+    public ResponseEntity<Reporte> ver(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
+        return ResponseEntity.ok(reporteService.generar(desde, hasta));
+    }
+
+    @GetMapping("/pdf")
+    public ResponseEntity<byte[]> pdf(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
+        return archivo(new ReportePdf(reporteService.generar(desde, hasta)).generar(), MediaType.APPLICATION_PDF_VALUE, desde, hasta, "pdf");
+    }
+
+    @GetMapping("/excel")
+    public ResponseEntity<byte[]> excel(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
+        return archivo(new ReporteExcel(reporteService.generar(desde, hasta)).generar(), EXCEL, desde, hasta, "xlsx");
+    }
+
+    private static ResponseEntity<byte[]> archivo(byte[] contenido, String tipo, LocalDate desde, LocalDate hasta, String extension) {
+        String nombre = "reporte_" + desde + "_a_" + hasta + "." + extension;
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(nombre).build().toString())
+                .contentType(MediaType.parseMediaType(tipo)).body(contenido);
+    }
+}
