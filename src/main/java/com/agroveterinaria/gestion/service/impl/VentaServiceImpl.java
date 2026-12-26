@@ -6,6 +6,7 @@ import com.agroveterinaria.gestion.dto.request.RegistrarVentaDTO;
 import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
+import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.VentaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -26,10 +26,9 @@ public class VentaServiceImpl implements VentaService {
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
     private final VarianteProductoRepository varianteRepository;
-    private final LoteProductoRepository loteRepository;
+    private final InventarioService inventarioService;
     private final ServicioRepository servicioRepository;
     private final ArqueoCajaRepository arqueoCajaRepository;
-    private final ProductoRepository productoRepository;
 
     @Override
     @Transactional
@@ -88,7 +87,7 @@ public class VentaServiceImpl implements VentaService {
                         .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
                 detalle.setVariante(variante);
 
-                descontarStock(variante, item.getCantidad());
+                inventarioService.vender(variante, item.getCantidad());
 
             } else {
                 Servicio servicio = servicioRepository.findById(item.getServicioId())
@@ -122,50 +121,5 @@ public class VentaServiceImpl implements VentaService {
         response.setId(ventaGuardada.getId());
         response.setTotal(ventaGuardada.getTotalVenta());
         return response;
-    }
-
-    private void descontarStock(VarianteProducto variante, BigDecimal cantidadRequerida) {
-        BigDecimal pendiente = cantidadRequerida;
-        Producto productoPadre = variante.getProducto();
-
-        List<LoteProducto> lotes = loteRepository.findByVarianteIdOrderByFechaVencimientoAsc(variante.getId());
-
-        for (LoteProducto lote : lotes) {
-            if (pendiente.compareTo(BigDecimal.ZERO) <= 0) break;
-
-            if (lote.getStockActual().compareTo(BigDecimal.ZERO) > 0) {
-                if (lote.getStockActual().compareTo(pendiente) >= 0) {
-                    lote.setStockActual(lote.getStockActual().subtract(pendiente));
-                    pendiente = BigDecimal.ZERO;
-                } else {
-                    pendiente = pendiente.subtract(lote.getStockActual());
-                    lote.setStockActual(BigDecimal.ZERO);
-                }
-                loteRepository.save(lote);
-            }
-        }
-
-        if (pendiente.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal granelActual = productoPadre.getStockGranel() != null
-                    ? BigDecimal.valueOf(productoPadre.getStockGranel())
-                    : BigDecimal.ZERO;
-
-            if (granelActual.compareTo(pendiente) >= 0) {
-                productoPadre.setStockGranel(granelActual.subtract(pendiente).doubleValue());
-                pendiente = BigDecimal.ZERO;
-            }
-        }
-
-        if (pendiente.compareTo(BigDecimal.ZERO) > 0) {
-            throw new RuntimeException("Stock insuficiente para " + variante.getNombreVariante() + ". Faltan: " + pendiente + " unidades.");
-        }
-
-        BigDecimal stockTotalAnterior = productoPadre.getStock() != null
-                ? productoPadre.getStock()
-                : BigDecimal.ZERO;
-
-        productoPadre.setStock(stockTotalAnterior.subtract(cantidadRequerida));
-
-        productoRepository.save(productoPadre);
     }
 }

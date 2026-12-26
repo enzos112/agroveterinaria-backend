@@ -1,0 +1,162 @@
+package com.agroveterinaria.gestion.service.impl;
+
+import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
+import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
+import com.agroveterinaria.gestion.model.*;
+import com.agroveterinaria.gestion.repository.*;
+import com.agroveterinaria.gestion.service.InventarioService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class InventarioServiceImpl implements InventarioService {
+
+    private final LoteProductoRepository loteRepository;
+    private final VarianteProductoRepository varianteRepository;
+    private final ProductoRepository productoRepository;
+    private final AjusteStockRepository ajusteRepository;
+    private final UsuarioRepository usuarioRepository;
+
+    @Override
+    public LoteProducto ingresar(VarianteProducto variante, BigDecimal cantidad, LocalDate fechaVencimiento, LocalDate fechaIngreso) {
+        if (variante.getProducto().isTieneVencimiento() && fechaVencimiento == null) {
+            throw new IllegalArgumentException("Falta la fecha de vencimiento de " + nombre(variante) + ".");
+        }
+        LoteProducto lote = crearLote(variante, cantidad, fechaVencimiento, fechaIngreso);
+        actualizarTotal(variante.getProducto());
+        return lote;
+    }
+
+    @Override
+    public void vender(VarianteProducto variante, BigDecimal cantidad) {
+        descontar(variante, cantidad);
+        actualizarTotal(variante.getProducto());
+    }
+
+    @Override
+    public Producto abrirUnidad(Long varianteId) {
+        VarianteProducto cerrada = buscarVariante(varianteId);
+        if (!cerrada.isSePuedeAbrir() || cerrada.getFactorConversion().compareTo(BigDecimal.ONE) <= 0) {
+            throw new IllegalArgumentException(nombre(cerrada) + " no se puede abrir.");
+        }
+        VarianteProducto suelta = varianteRepository.findByProductoId(cerrada.getProducto().getId()).stream()
+                .filter(v -> v.getFactorConversion().compareTo(BigDecimal.ONE) == 0)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Falta una presentación de 1 unidad base para vender suelto."));
+
+        LocalDate vence = descontar(cerrada, BigDecimal.ONE);
+        crearLote(suelta, cerrada.getFactorConversion(), vence, LocalDate.now());
+        actualizarTotal(cerrada.getProducto());
+        return cerrada.getProducto();
+    }
+
+    @Override
+    public Producto agregarLote(AgregarStockLoteDTO dto) {
+        VarianteProducto variante = buscarVariante(dto.getVarianteId());
+        LoteProducto lote = ingresar(variante, dto.getCantidad(), dto.getFechaVencimiento(), LocalDate.now());
+        lote.setNumeroLote(dto.getNumeroLote());
+        anotar(lote, dto.getCantidad(), AjusteStock.Motivo.INGRESO);
+        return variante.getProducto();
+    }
+
+    @Override
+    public Producto corregirLote(Long loteId, CorregirLoteDTO dto) {
+        LoteProducto lote = loteRepository.findById(loteId)
+                .orElseThrow(() -> new RuntimeException("Lote no encontrado"));
+        if (lote.getStockActual().compareTo(dto.getCantidadVista()) != 0) {
+            throw new IllegalArgumentException("El stock de este lote cambió: ahora hay "
+                    + texto(lote.getStockActual()) + ". Revísalo y vuelve a intentar.");
+        }
+        BigDecimal diferencia = dto.getCantidadReal().subtract(lote.getStockActual());
+        if (diferencia.signum() == 0) {
+            throw new IllegalArgumentException("La cantidad es la misma que ya está registrada.");
+        }
+        if (diferencia.signum() > 0 && dto.getMotivo() != AjusteStock.Motivo.CONTEO) {
+            throw new IllegalArgumentException("Una merma, pérdida o vencimiento no puede aumentar el stock.");
+        }
+        lote.setStockActual(dto.getCantidadReal());
+        anotar(lote, diferencia, dto.getMotivo());
+        Producto producto = lote.getVariante().getProducto();
+        actualizarTotal(producto);
+        return producto;
+    }
+
+    /** Saca de los lotes que vencen antes, sin tocar los vencidos. Devuelve el vencimiento más próximo de lo que salió. */
+    private LocalDate descontar(VarianteProducto variante, BigDecimal cantidad) {
+        LocalDate hoy = LocalDate.now();
+        Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(variante.getId()).stream()
+                .collect(Collectors.partitioningBy(l -> !l.vencido(hoy)));
+        List<LoteProducto> vigentes = porVigencia.get(true);
+        BigDecimal disponible = sumar(vigentes);
+        if (disponible.compareTo(cantidad) < 0) {
+            BigDecimal vencido = sumar(porVigencia.get(false));
+            throw new IllegalArgumentException("Stock insuficiente de " + nombre(variante) + ": quedan " + texto(disponible)
+                    + (vencido.signum() > 0 ? " (más " + texto(vencido) + " vencidos, que no se pueden vender)." : "."));
+        }
+
+        BigDecimal pendiente = cantidad;
+        for (LoteProducto lote : vigentes) {
+            if (pendiente.signum() == 0) break;
+            BigDecimal sale = lote.getStockActual().min(pendiente);
+            lote.setStockActual(lote.getStockActual().subtract(sale));
+            pendiente = pendiente.subtract(sale);
+        }
+        return vigentes.getFirst().getFechaVencimiento();
+    }
+
+    private LoteProducto crearLote(VarianteProducto variante, BigDecimal cantidad, LocalDate vence, LocalDate ingreso) {
+        LoteProducto lote = new LoteProducto();
+        lote.setVariante(variante);
+        lote.setStockActual(cantidad);
+        lote.setFechaVencimiento(vence);
+        lote.setFechaIngreso(ingreso);
+        return loteRepository.save(lote);
+    }
+
+    /** Se vuelve a sumar en vez de restar, para que el total nunca se aleje de los lotes. */
+    private void actualizarTotal(Producto producto) {
+        producto.setStock(loteRepository.sumarEnUnidadBase(producto.getId()).setScale(3, RoundingMode.HALF_UP));
+        productoRepository.save(producto);
+    }
+
+    private void anotar(LoteProducto lote, BigDecimal cantidad, AjusteStock.Motivo motivo) {
+        String nombreUsuario = SecurityContextHolder.getContext().getAuthentication().getName();
+        AjusteStock ajuste = new AjusteStock();
+        ajuste.setLote(lote);
+        ajuste.setCantidad(cantidad);
+        ajuste.setMotivo(motivo);
+        ajuste.setFecha(LocalDateTime.now());
+        ajuste.setUsuario(usuarioRepository.findByNombreUsuario(nombreUsuario)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado")));
+        ajusteRepository.save(ajuste);
+    }
+
+    private VarianteProducto buscarVariante(Long id) {
+        return varianteRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Presentación no encontrada"));
+    }
+
+    private static BigDecimal sumar(List<LoteProducto> lotes) {
+        return lotes.stream().map(LoteProducto::getStockActual).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static String nombre(VarianteProducto variante) {
+        return variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")";
+    }
+
+    private static String texto(BigDecimal cantidad) {
+        return cantidad.signum() == 0 ? "0" : cantidad.stripTrailingZeros().toPlainString();
+    }
+}

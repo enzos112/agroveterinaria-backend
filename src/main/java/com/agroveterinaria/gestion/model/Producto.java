@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
@@ -40,15 +41,14 @@ public class Producto {
 
     @NotNull
     @Column(nullable = false, precision = 10, scale = 3)
-    private BigDecimal stock = BigDecimal.ZERO;
+    private BigDecimal stock = BigDecimal.ZERO; // suma de sus lotes en unidad base; solo lo cambia InventarioService
+
+    @Version
+    @JsonIgnore
+    private long version;
 
     @Min(value = 0)
     private Integer stockMinimo = 5;
-
-    // --- LÓGICA DE GRANEL ---
-    private Double stockGranel = 0.0;
-    private Double factorConversion;
-    private String unidadGranel;
 
     private boolean activo = true;
 

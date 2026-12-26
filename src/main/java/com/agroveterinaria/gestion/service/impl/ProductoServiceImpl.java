@@ -1,11 +1,15 @@
 package com.agroveterinaria.gestion.service.impl;
 
+import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
+import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CrearProductoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearVarianteDTO;
+import com.agroveterinaria.gestion.dto.response.LoteResponseDTO;
 import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
 import com.agroveterinaria.gestion.dto.response.VarianteResponseDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
+import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.ProductoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -14,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -28,6 +33,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final UnidadMedidaRepository unidadMedidaRepository;
     private final MarcaRepository marcaRepository;
     private final ProveedorRepository proveedorRepository;
+    private final InventarioService inventarioService;
 
     @Override
     @Transactional
@@ -60,7 +66,6 @@ public class ProductoServiceImpl implements ProductoService {
         producto.setStockMinimo(dto.getStockMinimo());
 
         producto.setStock(BigDecimal.ZERO);
-        producto.setStockGranel(0.0);
 
         Producto guardado = productoRepository.save(producto);
 
@@ -157,34 +162,20 @@ public class ProductoServiceImpl implements ProductoService {
 
     @Override
     @Transactional
-    public Producto abrirUnidad(Long idProducto) {
-        Producto producto = productoRepository.findById(idProducto)
-                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+    public ProductoResponseDTO abrirUnidad(Long varianteId) {
+        return mapToDTO(inventarioService.abrirUnidad(varianteId));
+    }
 
-        if (producto.getStock() == null || producto.getStock().compareTo(BigDecimal.ONE) < 0) {
-            throw new RuntimeException("No hay suficiente stock cerrado para abrir.");
-        }
+    @Override
+    @Transactional
+    public ProductoResponseDTO agregarLote(AgregarStockLoteDTO dto) {
+        return mapToDTO(inventarioService.agregarLote(dto));
+    }
 
-        List<VarianteProducto> variantes = varianteRepository.findByProductoId(idProducto);
-        Double factor = 1.0;
-
-        if (producto.getFactorConversion() != null && producto.getFactorConversion() > 0) {
-            factor = producto.getFactorConversion();
-        } else if (!variantes.isEmpty()) {
-            for (VarianteProducto v : variantes) {
-                if (v.getFactorConversion() != null && v.getFactorConversion().compareTo(BigDecimal.ONE) > 0) {
-                    factor = v.getFactorConversion().doubleValue();
-                    break;
-                }
-            }
-        }
-
-        producto.setStock(producto.getStock().subtract(BigDecimal.ONE));
-
-        Double granelActual = (producto.getStockGranel() == null) ? 0.0 : producto.getStockGranel();
-        producto.setStockGranel(granelActual + factor);
-
-        return productoRepository.save(producto);
+    @Override
+    @Transactional
+    public ProductoResponseDTO corregirLote(Long loteId, CorregirLoteDTO dto) {
+        return mapToDTO(inventarioService.corregirLote(loteId, dto));
     }
 
     @Override
@@ -204,15 +195,8 @@ public class ProductoServiceImpl implements ProductoService {
         VarianteProducto variante = new VarianteProducto();
         variante.setProducto(producto);
 
-        String nombreUnidad = producto.getUnidadMedida().getNombre();
-        variante.setNombreVariante(nombreUnidad);
-
-        try {
-            variante.setUnidadMedida(VarianteProducto.UnidadMedida.valueOf(nombreUnidad.toUpperCase()));
-        } catch (IllegalArgumentException | NullPointerException e) {
-            variante.setUnidadMedida(VarianteProducto.UnidadMedida.UNIDAD);
-        }
-
+        variante.setNombreVariante(producto.getUnidadMedida().getNombre());
+        variante.setUnidadMedida(medidaDe(producto.getUnidadMedida()));
         variante.setPrecioVentaPublico(producto.getPrecioVenta());
         variante.setFactorConversion(BigDecimal.ONE);
 
@@ -221,6 +205,20 @@ public class ProductoServiceImpl implements ProductoService {
         variante.setSePuedeAbrir(false);
 
         varianteRepository.save(variante);
+    }
+
+    /** De la medida depende que se pueda vender por fracciones: «KILOGRAMO» tiene que contar como KG. */
+    private static VarianteProducto.UnidadMedida medidaDe(UnidadMedida unidad) {
+        for (String texto : List.of(unidad.getNombre(), unidad.getAbreviatura())) {
+            switch (texto.trim().toUpperCase()) {
+                case "KG", "KGS", "KILO", "KILOS", "KILOGRAMO", "KILOGRAMOS": return VarianteProducto.UnidadMedida.KG;
+                case "L", "LT", "LTS", "LITRO", "LITROS": return VarianteProducto.UnidadMedida.LITRO;
+                case "ML", "MILILITRO", "MILILITROS": return VarianteProducto.UnidadMedida.ML;
+                case "M", "MT", "MTS", "METRO", "METROS": return VarianteProducto.UnidadMedida.METRO;
+                case "CAJA", "CAJAS": return VarianteProducto.UnidadMedida.CAJA;
+            }
+        }
+        return VarianteProducto.UnidadMedida.UNIDAD;
     }
 
     private ProductoResponseDTO mapToDTO(Producto entidad) {
@@ -238,7 +236,6 @@ public class ProductoServiceImpl implements ProductoService {
         dto.setPrecioVenta(entidad.getPrecioVenta());
         dto.setPrecioCompra(entidad.getPrecioCompra());
 
-        dto.setStock(entidad.getStock());
 
         dto.setStockMinimo(entidad.getStockMinimo());
 
@@ -257,6 +254,12 @@ public class ProductoServiceImpl implements ProductoService {
                 .collect(Collectors.toList());
 
         dto.setPresentaciones(variantesDTO);
+        // El total incluye lo vencido, pero en pantalla solo cuenta lo que se puede vender
+        BigDecimal vencido = BigDecimal.ZERO;
+        for (int i = 0; i < variantes.size(); i++) {
+            vencido = vencido.add(variantesDTO.get(i).getStockVencido().multiply(variantes.get(i).getFactorConversion()));
+        }
+        dto.setStock(entidad.getStock().subtract(vencido));
         return dto;
     }
 
@@ -269,18 +272,21 @@ public class ProductoServiceImpl implements ProductoService {
         dto.setUnidad(v.getUnidadMedida());
         dto.setSePuedeAbrir(v.isSePuedeAbrir());
 
-        BigDecimal stockTotal = loteRepository.obtenerStockTotal(v.getId());
-        if (stockTotal == null) stockTotal = BigDecimal.ZERO;
-        dto.setStockActual(stockTotal);
-        dto.setStockBajo(stockTotal.compareTo(v.getStockMinimoAlerta()) <= 0);
-
-        if (v.getProducto().isTieneVencimiento()) {
-            LoteProducto loteMasViejo = loteRepository
-                    .findFirstByVarianteIdAndStockActualGreaterThanOrderByFechaVencimientoAsc(v.getId(), BigDecimal.ZERO);
-            if (loteMasViejo != null) {
-                dto.setFechaVencimientoMasProxima(loteMasViejo.getFechaVencimiento());
-            }
+        List<LoteProducto> lotes = loteRepository.conStock(v.getId());
+        LocalDate hoy = LocalDate.now();
+        BigDecimal vendible = BigDecimal.ZERO, vencido = BigDecimal.ZERO;
+        for (LoteProducto lote : lotes) {
+            if (lote.vencido(hoy)) vencido = vencido.add(lote.getStockActual());
+            else vendible = vendible.add(lote.getStockActual());
         }
+        dto.setStockActual(vendible);
+        dto.setStockVencido(vencido);
+        dto.setStockBajo(vendible.compareTo(v.getStockMinimoAlerta()) <= 0);
+        // Vienen ordenados por vencimiento, con los que no vencen al final
+        if (!lotes.isEmpty()) dto.setFechaVencimientoMasProxima(lotes.getFirst().getFechaVencimiento());
+        dto.setLotes(lotes.stream()
+                .map(l -> new LoteResponseDTO(l.getId(), l.getFechaVencimiento(), l.getStockActual())).toList());
+
         return dto;
     }
 }

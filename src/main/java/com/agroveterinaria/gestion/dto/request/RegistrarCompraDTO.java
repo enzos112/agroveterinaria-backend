@@ -1,6 +1,7 @@
 package com.agroveterinaria.gestion.dto.request;
 
 import com.agroveterinaria.gestion.model.Compra;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -25,5 +26,6 @@ public class RegistrarCompraDTO {
     private Compra.MetodoPago metodoPago;
 
     @NotEmpty(message = "La compra debe tener al menos un producto")
+    @Valid
     private List<DetalleCompraRequest> detalles;
 }

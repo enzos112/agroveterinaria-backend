@@ -4,6 +4,7 @@ import com.agroveterinaria.gestion.security.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer; // <--- Importante
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -35,7 +36,12 @@ public class SecurityConfig {
 
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/productos/**").authenticated()
+                        .requestMatchers("/api/productos/**").hasRole("ADMIN")
+                        .requestMatchers("/api/compras/**").hasRole("ADMIN")
+                        .requestMatchers("/api/variantes/**").hasRole("ADMIN")
                         .requestMatchers("/api/proveedores/**").hasAnyRole("ADMIN")
                         .requestMatchers("/api/categorias/**").hasAnyRole("ADMIN")
                         .requestMatchers("/api/marcas/**").hasAnyRole("ADMIN")

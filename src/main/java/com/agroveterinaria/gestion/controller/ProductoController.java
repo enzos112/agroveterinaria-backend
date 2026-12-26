@@ -1,9 +1,10 @@
 package com.agroveterinaria.gestion.controller;
 
+import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
+import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CrearProductoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearVarianteDTO;
 import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
-import com.agroveterinaria.gestion.model.Producto;
 import com.agroveterinaria.gestion.service.ProductoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,9 +57,18 @@ public class ProductoController {
         return ResponseEntity.ok(productoService.agregarVariante(dto));
     }
 
-    @PostMapping("/abrir/{id}")
-    public ResponseEntity<Producto> abrirUnidad(@PathVariable Long id) {
-        Producto productoActualizado = productoService.abrirUnidad(id);
-        return ResponseEntity.ok(productoActualizado);
+    @PostMapping("/abrir/{varianteId}")
+    public ResponseEntity<ProductoResponseDTO> abrirUnidad(@PathVariable Long varianteId) {
+        return ResponseEntity.ok(productoService.abrirUnidad(varianteId));
+    }
+
+    @PostMapping("/lotes")
+    public ResponseEntity<ProductoResponseDTO> agregarLote(@Valid @RequestBody AgregarStockLoteDTO dto) {
+        return ResponseEntity.ok(productoService.agregarLote(dto));
+    }
+
+    @PutMapping("/lotes/{id}")
+    public ResponseEntity<ProductoResponseDTO> corregirLote(@PathVariable Long id, @Valid @RequestBody CorregirLoteDTO dto) {
+        return ResponseEntity.ok(productoService.corregirLote(id, dto));
     }
 }

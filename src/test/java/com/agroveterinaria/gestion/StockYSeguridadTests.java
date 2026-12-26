@@ -1,0 +1,342 @@
+package com.agroveterinaria.gestion;
+
+import com.agroveterinaria.gestion.model.*;
+import com.agroveterinaria.gestion.repository.*;
+import com.jayway.jsonpath.JsonPath;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class StockYSeguridadTests {
+
+    static final String VENCE = LocalDate.now().plusYears(1).toString();
+    static final String VENCIDO = LocalDate.now().minusDays(1).toString();
+
+    @Autowired MockMvc mvc;
+    @Autowired UsuarioRepository usuarios;
+    @Autowired PasswordEncoder encoder;
+    @Autowired CategoriaRepository categorias;
+    @Autowired MarcaRepository marcas;
+    @Autowired UnidadMedidaRepository unidades;
+    @Autowired ProveedorRepository proveedores;
+    @Autowired ArqueoCajaRepository cajas;
+    @Autowired ProductoRepository productos;
+    @Autowired LoteProductoRepository lotes;
+    @Autowired VarianteProductoRepository variantes;
+    @Autowired AjusteStockRepository ajustes;
+
+    String admin, vendedor;
+    long proveedorId;
+
+    @BeforeEach
+    void preparar() throws Exception {
+        if (usuarios.findByNombreUsuario("vende").isEmpty()) {
+            Usuario v = new Usuario();
+            v.setNombreUsuario("vende");
+            v.setContrasena(encoder.encode("clave"));
+            v.setNombreCompleto("Vendedor");
+            v.setRol(Usuario.Rol.VENDEDOR);
+            usuarios.save(v);
+
+            Proveedor p = new Proveedor();
+            p.setNombreEmpresa("PROVEEDOR");
+            p.setRuc("20123456789");
+            p.setTelefono("912345678");
+            proveedores.save(p);
+
+            ArqueoCaja caja = new ArqueoCaja();
+            caja.setFechaApertura(LocalDateTime.now());
+            caja.setSaldoInicialEfectivo(new BigDecimal("100"));
+            caja.setSaldoEsperadoEfectivo(new BigDecimal("100"));
+            caja.setSaldoEsperadoDigital(BigDecimal.ZERO);
+            caja.setEstado(ArqueoCaja.EstadoCaja.ABIERTA);
+            cajas.save(caja);
+        }
+        proveedorId = proveedores.findAll().getFirst().getId();
+        admin = entrar("admin", "clave-de-prueba");
+        vendedor = entrar("vende", "clave");
+    }
+
+    // ---------- stock ----------
+
+    @Test
+    void loQueNoVenceSeCompraYSeVende() throws Exception {
+        long collar = producto("UNIDAD", false);
+        comprar(collar, "5", null).andExpect(status().isOk());
+        vender(collar, "2").andExpect(status().isOk());
+        assertStock(collar, "3");
+        verificarTotal(collar, "3");
+    }
+
+    @Test
+    void loQueVenceNoSeCompraSinFecha() throws Exception {
+        long vacuna = producto("UNIDAD", true);
+        comprar(vacuna, "5", null).andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("fecha de vencimiento")));
+        assertStock(vacuna, "0");
+    }
+
+    @Test
+    void sacosYKilosCuadranAlComprarAbrirYVender() throws Exception {
+        long kilo = producto("KILOGRAMO", true);
+        long saco = presentacion(kilo, "50", true);
+        assertEquals(VarianteProducto.UnidadMedida.KG, variantes.findById(kilo).orElseThrow().getUnidadMedida());
+
+        comprar(saco, "2", VENCE).andExpect(status().isOk());
+        verificarTotal(saco, "100");
+        vender(kilo, "3").andExpect(status().isBadRequest()); // aún no se abre ninguno
+
+        pedir(HttpMethod.POST, "/api/productos/abrir/" + saco, admin, null).andExpect(status().isOk());
+        assertStock(saco, "1");
+        assertStock(kilo, "50");
+        verificarTotal(saco, "100");
+        assertEquals(VENCE, lotesDe(kilo).getFirst().getFechaVencimiento().toString());
+
+        vender(kilo, "2.5").andExpect(status().isOk());
+        verificarTotal(saco, "97.5");
+        vender(saco, "1").andExpect(status().isOk());
+        assertStock(saco, "0");
+        assertStock(kilo, "47.5");
+        verificarTotal(saco, "47.5");
+
+        pedir(HttpMethod.POST, "/api/productos/abrir/" + saco, admin, null).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/productos/abrir/" + kilo, admin, null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void loVencidoNoSeVendeYPrimeroSaleLoQueVenceAntes() throws Exception {
+        long vacuna = producto("UNIDAD", true);
+        String pronto = LocalDate.now().toString(); // vence hoy: todavía se puede vender
+        comprar(vacuna, "5", VENCE).andExpect(status().isOk());
+        comprar(vacuna, "4", VENCIDO).andExpect(status().isOk());
+        comprar(vacuna, "1", pronto).andExpect(status().isOk());
+
+        vender(vacuna, "7").andExpect(status().isBadRequest()).andExpect(content().string(containsString("4 vencidos")));
+        vender(vacuna, "2").andExpect(status().isOk());
+
+        List<LoteProducto> l = lotesDe(vacuna);
+        assertEquals(List.of("4.00", "4.00", "0.00"), l.stream().map(x -> x.getStockActual().toString()).toList());
+        String nombre = variantes.findById(vacuna).orElseThrow().getProducto().getNombre();
+        pedir(HttpMethod.GET, "/api/productos/buscar?termino=" + nombre, vendedor, null)
+                .andExpect(jsonPath("$[0].stock").value(4.0))
+                .andExpect(jsonPath("$[0].presentaciones[0].stockActual").value(4.0))
+                .andExpect(jsonPath("$[0].presentaciones[0].stockVencido").value(4.0))
+                .andExpect(jsonPath("$[0].presentaciones[0].fechaVencimientoMasProxima").value(VENCIDO))
+                .andExpect(jsonPath("$[0].presentaciones[0].lotes", hasSize(2)));
+    }
+
+    @Test
+    void unaVentaQueFallaNoDescuentaNada() throws Exception {
+        long a = producto("UNIDAD", false), b = producto("UNIDAD", false);
+        comprar(a, "5", null).andExpect(status().isOk());
+        pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"montoTotal":20,"descuentoGlobal":0,"detalles":[%s,%s],"pagos":[{"monto":20,"metodoPago":"YAPE"}]}
+                """.formatted(item(a, "1"), item(b, "1"))).andExpect(status().isBadRequest());
+        assertStock(a, "5");
+    }
+
+    @Test
+    void inventarioInicialYCorreccionDeLotes() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "10", null).andExpect(status().isOk());
+        assertStock(collar, "10");
+        long lote = lotesDe(collar).getFirst().getId();
+
+        corregir(lote, "7", "10", "MERMA").andExpect(status().isOk());
+        assertStock(collar, "7");
+        verificarTotal(collar, "7");
+        corregir(lote, "9", "10", "CONTEO").andExpect(status().isBadRequest()); // la pantalla estaba vieja
+        corregir(lote, "9", "7", "PERDIDA").andExpect(status().isBadRequest()); // una pérdida no suma
+        corregir(lote, "-1", "7", "CONTEO").andExpect(status().isBadRequest());
+        assertStock(collar, "7");
+
+        List<AjusteStock> historia = ajustes.findAll().stream().filter(x -> x.getLote().getId().equals(lote)).toList();
+        assertEquals(List.of("10.00", "-3.00"), historia.stream().map(x -> x.getCantidad().toString()).toList());
+
+        ingresar(producto("UNIDAD", true), "1", null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void dosVentasALaVezNoSePisanElStock() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        LoteProducto unaCopia = lotesDe(collar).getFirst(), otraCopia = lotesDe(collar).getFirst();
+        unaCopia.setStockActual(new BigDecimal("4"));
+        lotes.saveAndFlush(unaCopia);
+        otraCopia.setStockActual(new BigDecimal("3"));
+        assertThrows(ObjectOptimisticLockingFailureException.class, () -> lotes.saveAndFlush(otraCopia));
+    }
+
+    @Test
+    void unaCompraConCantidadNegativaSeRechaza() throws Exception {
+        comprar(producto("UNIDAD", false), "-5", null).andExpect(status().isBadRequest());
+    }
+
+    // ---------- seguridad ----------
+
+    @Test
+    void soloElAdministradorRegistraUsuarios() throws Exception {
+        String nuevo = """
+                {"nombreUsuario":"%s","contrasena":"x","nombreCompleto":"Nuevo","rol":"ADMIN"}""".formatted(unico());
+        pedir(HttpMethod.POST, "/api/auth/register", null, nuevo).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/auth/register", vendedor, nuevo).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/auth/register", admin, nuevo).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("contrasena"))));
+    }
+
+    @Test
+    void laClavePublicadaYaNoSirve() throws Exception {
+        String falso = Jwts.builder().setSubject("admin").setExpiration(new java.util.Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor("MI_CLAVE_SUPER_SECRETA_PARA_LA_AGROVETERINARIA_RURAL_2026".getBytes(StandardCharsets.UTF_8)))
+                .compact();
+        pedir(HttpMethod.GET, "/api/productos", falso, null).andExpect(status().isForbidden());
+        // Un navegador con la sesión vieja tiene que poder volver a entrar
+        pedir(HttpMethod.POST, "/api/auth/login", falso, "{\"nombreUsuario\":\"admin\",\"contrasena\":\"clave-de-prueba\"}")
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void losGastosNoMuestranLaContrasena() throws Exception {
+        pedir(HttpMethod.POST, "/api/gastos", vendedor, "{\"descripcion\":\"Pasaje\",\"monto\":5,\"categoria\":\"TRANSPORTE\"}")
+                .andExpect(status().isOk()).andExpect(content().string(not(containsString("$2a$"))));
+        pedir(HttpMethod.GET, "/api/gastos", vendedor, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].usuario.nombreUsuario").value("vende"))
+                .andExpect(content().string(not(containsString("contrasena"))));
+    }
+
+    @Test
+    void elVendedorVendePeroNoAdministra() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        long lote = lotesDe(collar).getFirst().getId();
+        long productoId = variantes.findById(collar).orElseThrow().getProducto().getId();
+
+        pedir(HttpMethod.PUT, "/api/productos/" + productoId, vendedor, "{}").andExpect(status().isForbidden());
+        pedir(HttpMethod.DELETE, "/api/productos/" + productoId, vendedor, null).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/productos/variantes", vendedor, "{}").andExpect(status().isForbidden());
+        pedir(HttpMethod.PUT, "/api/productos/lotes/" + lote, vendedor, "{}").andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/compras", vendedor, "{}").andExpect(status().isForbidden());
+        pedir(HttpMethod.GET, "/api/compras", vendedor, null).andExpect(status().isForbidden());
+        pedir(HttpMethod.GET, "/api/variantes/buscar", vendedor, null).andExpect(status().isForbidden());
+
+        pedir(HttpMethod.GET, "/api/productos", vendedor, null).andExpect(status().isOk());
+        vender(collar, "1").andExpect(status().isOk());
+    }
+
+    // ---------- ayudas ----------
+
+    String unico() {
+        return "P" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+    }
+
+    ResultActions pedir(HttpMethod metodo, String ruta, String token, String cuerpo) throws Exception {
+        var pedido = request(metodo, ruta).contentType(MediaType.APPLICATION_JSON);
+        if (token != null) pedido.header("Authorization", "Bearer " + token);
+        if (cuerpo != null) pedido.content(cuerpo);
+        return mvc.perform(pedido);
+    }
+
+    String entrar(String usuario, String clave) throws Exception {
+        return JsonPath.read(pedir(HttpMethod.POST, "/api/auth/login", null,
+                "{\"nombreUsuario\":\"%s\",\"contrasena\":\"%s\"}".formatted(usuario, clave))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.token");
+    }
+
+    /** Crea un producto y devuelve el id de su presentación base. */
+    long producto(String nombreUnidad, boolean vence) throws Exception {
+        Categoria c = new Categoria();
+        c.setNombre(unico());
+        Marca m = new Marca();
+        m.setNombre(unico());
+        UnidadMedida u = unidades.findAll().stream().filter(x -> x.getNombre().equals(nombreUnidad)).findFirst().orElseGet(() -> {
+            UnidadMedida nueva = new UnidadMedida();
+            nueva.setNombre(nombreUnidad);
+            nueva.setAbreviatura(nombreUnidad.substring(0, 2));
+            return unidades.save(nueva);
+        });
+        String json = pedir(HttpMethod.POST, "/api/productos", admin, """
+                {"nombre":"%s","tieneVencimiento":%s,"categoriaId":%d,"marcaId":%d,"unidadMedidaId":%d,"precioCompra":5,"precioVenta":10}
+                """.formatted(unico(), vence, categorias.save(c).getId(), marcas.save(m).getId(), u.getId()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(json, "$.presentaciones[0].id")).longValue();
+    }
+
+    long presentacion(long base, String factor, boolean seAbre) throws Exception {
+        long productoId = variantes.findById(base).orElseThrow().getProducto().getId();
+        String json = pedir(HttpMethod.POST, "/api/productos/variantes", admin, """
+                {"productoId":%d,"nombreVariante":"SACO","unidadMedida":"UNIDAD","precioVentaPublico":200,"factorConversion":%s,"sePuedeAbrir":%s,"stockMinimoAlerta":1}
+                """.formatted(productoId, factor, seAbre))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(json, "$.presentaciones[1].id")).longValue();
+    }
+
+    ResultActions comprar(long variante, String cantidad, String vence) throws Exception {
+        return pedir(HttpMethod.POST, "/api/compras", admin, """
+                {"proveedorId":%d,"fechaCompra":"%s","detalles":[{"varianteId":%d,"cantidad":%s,"costoUnitario":100,"fechaVencimiento":%s}]}
+                """.formatted(proveedorId, LocalDate.now(), variante, cantidad, texto(vence)));
+    }
+
+    String item(long variante, String cantidad) {
+        return """
+                {"varianteId":%d,"tipoItem":"PRODUCTO","cantidad":%s,"precioUnitarioPactado":10,"tipoPrecio":"PUBLICO"}""".formatted(variante, cantidad);
+    }
+
+    ResultActions vender(long variante, String cantidad) throws Exception {
+        BigDecimal total = new BigDecimal(cantidad).multiply(BigDecimal.TEN);
+        return pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"montoTotal":%s,"descuentoGlobal":0,"detalles":[%s],"pagos":[{"monto":%s,"metodoPago":"EFECTIVO"}]}
+                """.formatted(total, item(variante, cantidad), total));
+    }
+
+    ResultActions ingresar(long variante, String cantidad, String vence) throws Exception {
+        return pedir(HttpMethod.POST, "/api/productos/lotes", admin,
+                "{\"varianteId\":%d,\"cantidad\":%s,\"fechaVencimiento\":%s}".formatted(variante, cantidad, texto(vence)));
+    }
+
+    ResultActions corregir(long lote, String real, String vista, String motivo) throws Exception {
+        return pedir(HttpMethod.PUT, "/api/productos/lotes/" + lote, admin,
+                "{\"cantidadReal\":%s,\"cantidadVista\":%s,\"motivo\":\"%s\"}".formatted(real, vista, motivo));
+    }
+
+    String texto(String valor) {
+        return valor == null ? "null" : "\"" + valor + "\"";
+    }
+
+    List<LoteProducto> lotesDe(long variante) {
+        return lotes.findAll().stream().filter(l -> l.getVariante().getId() == variante).toList();
+    }
+
+    void assertStock(long variante, String esperado) {
+        BigDecimal suma = lotesDe(variante).stream().map(LoteProducto::getStockActual).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, new BigDecimal(esperado).compareTo(suma), "lotes: " + suma);
+    }
+
+    void verificarTotal(long variante, String esperado) {
+        BigDecimal total = productos.findById(variantes.findById(variante).orElseThrow().getProducto().getId()).orElseThrow().getStock();
+        assertEquals(0, new BigDecimal(esperado).compareTo(total), "producto: " + total);
+    }
+}

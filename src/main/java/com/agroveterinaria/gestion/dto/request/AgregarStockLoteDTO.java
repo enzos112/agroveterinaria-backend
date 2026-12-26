@@ -18,5 +18,6 @@ public class AgregarStockLoteDTO {
 
     @NotNull
     @Positive(message = "La cantidad debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal cantidad;
 }

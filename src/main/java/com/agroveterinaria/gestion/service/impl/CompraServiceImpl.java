@@ -6,6 +6,7 @@ import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.CompraService;
+import com.agroveterinaria.gestion.service.InventarioService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,8 +26,7 @@ public class CompraServiceImpl implements CompraService {
     private final DetalleCompraRepository detalleCompraRepository;
     private final ProveedorRepository proveedorRepository;
     private final VarianteProductoRepository varianteRepository;
-    private final ProductoRepository productoRepository;
-    private final LoteProductoRepository loteRepository;
+    private final InventarioService inventarioService;
 
     @Override
     @Transactional
@@ -76,25 +76,15 @@ public class CompraServiceImpl implements CompraService {
             );
 
             BigDecimal factor = variante.getFactorConversion() != null ? variante.getFactorConversion() : BigDecimal.ONE;
-            BigDecimal cantidadBaseAIncrementar = cantidadVariantes.multiply(factor);
-
-            productoPadre.setStock(productoPadre.getStock().add(cantidadBaseAIncrementar));
 
             if (factor.compareTo(BigDecimal.ZERO) > 0 && detalleDto.getCantidad().compareTo(BigDecimal.ZERO) > 0) {
                 BigDecimal nuevoCostoBase = detalleDto.getCostoUnitario().divide(factor, 2, RoundingMode.HALF_UP);
-                productoPadre.setPrecioCompra(nuevoCostoBase);
+                // Un mililitro puede costar menos de un céntimo: el producto no admite costo 0
+                if (nuevoCostoBase.signum() > 0) productoPadre.setPrecioCompra(nuevoCostoBase);
             }
 
-            productoRepository.save(productoPadre);
 
-            if (detalleDto.getFechaVencimiento() != null) {
-                LoteProducto lote = new LoteProducto();
-                lote.setVariante(variante);
-                lote.setFechaVencimiento(detalleDto.getFechaVencimiento());
-                lote.setFechaIngreso(compra.getFechaCompra());
-                lote.setStockActual(cantidadVariantes);
-                loteRepository.save(lote);
-            }
+            inventarioService.ingresar(variante, cantidadVariantes, detalleDto.getFechaVencimiento(), compra.getFechaCompra());
         }
 
         compra.setCostoTotalProductos(totalProductos);

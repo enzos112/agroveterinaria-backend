@@ -1,9 +1,10 @@
 package com.agroveterinaria.gestion.service;
 
+import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
+import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CrearProductoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearVarianteDTO;
 import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
-import com.agroveterinaria.gestion.model.Producto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -21,7 +22,9 @@ public interface ProductoService {
 
     List<ProductoResponseDTO> buscarPorNombre(String termino);
 
-    Producto abrirUnidad(Long idProducto);
+    ProductoResponseDTO abrirUnidad(Long varianteId);
+    ProductoResponseDTO agregarLote(AgregarStockLoteDTO dto);
+    ProductoResponseDTO corregirLote(Long loteId, CorregirLoteDTO dto);
     void eliminarProducto(Long id); // Agrega esto
 
     Page<ProductoResponseDTO> listarPaginado(Pageable pageable);

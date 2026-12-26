@@ -29,6 +29,7 @@ public class VarianteController {
                     Producto padre = v.getProducto();
 
                     map.put("id", v.getId());
+                    map.put("tieneVencimiento", padre != null && padre.isTieneVencimiento());
 
                     String nombreProd = (padre != null) ? padre.getNombre() : "Sin Nombre";
                     String nombreVar = (v.getNombreVariante() != null) ? v.getNombreVariante() : "";
