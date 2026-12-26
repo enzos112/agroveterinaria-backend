@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.Data;
@@ -13,6 +14,11 @@ public class ArqueoCaja {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Dos operaciones a la vez no pueden pisarse el saldo: la segunda falla. */
+    @Version
+    @JsonIgnore
+    private long version;
 
     @NotNull
     private LocalDateTime fechaApertura;
@@ -43,6 +49,15 @@ public class ArqueoCaja {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private EstadoCaja estado;
+
+    /** El efectivo va al cajón; todo lo demás, al saldo digital. */
+    public void cobrar(PagoVenta.MetodoPago metodo, BigDecimal monto) {
+        if (metodo == PagoVenta.MetodoPago.EFECTIVO) {
+            saldoEsperadoEfectivo = saldoEsperadoEfectivo.add(monto);
+        } else {
+            saldoEsperadoDigital = saldoEsperadoDigital.add(monto);
+        }
+    }
 
     public enum EstadoCaja {
         ABIERTA, CERRADA

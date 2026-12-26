@@ -16,5 +16,5 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     @Query("SELECT COUNT(v) FROM Venta v WHERE v.fechaVenta >= :inicio AND v.fechaVenta <= :fin")
     long countByFechaBetween(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);
 
-    List<Venta> findByClienteIdAndEstado(Long clienteId, Venta.EstadoVenta estado);
+    List<Venta> findByClienteIdAndEstadoOrderByIdAsc(Long clienteId, Venta.EstadoVenta estado);
 }

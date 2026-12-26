@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 @Service
@@ -39,7 +40,7 @@ public class VentaServiceImpl implements VentaService {
                 .orElseThrow(() -> new RuntimeException("Usuario vendedor no encontrado"));
 
         ArqueoCaja cajaAbierta = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
-                .orElseThrow(() -> new RuntimeException("¡Atención! Debe abrir caja antes de realizar ventas."));
+                .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para vender."));
 
         Venta venta = new Venta();
         venta.setUsuario(vendedor);
@@ -47,29 +48,20 @@ public class VentaServiceImpl implements VentaService {
         venta.setTotalVenta(dto.getMontoTotal());
         venta.setMontoDescuentoGlobal(dto.getDescuentoGlobal());
 
+        validarTotal(dto);
         BigDecimal totalPagado = dto.getPagos().stream()
                 .map(PagoVentaRequest::getMonto)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        if (dto.getClienteId() != null) {
-            Cliente cliente = clienteRepository.findById(dto.getClienteId())
-                    .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
-            venta.setCliente(cliente);
-
-            if (totalPagado.compareTo(dto.getMontoTotal()) < 0) {
-                BigDecimal deudaGenerada = dto.getMontoTotal().subtract(totalPagado);
-                cliente.setDeudaActual(cliente.getDeudaActual().add(deudaGenerada));
-                clienteRepository.save(cliente);
-                venta.setEstado(Venta.EstadoVenta.PENDIENTE_PAGO);
-            } else {
-                venta.setEstado(Venta.EstadoVenta.PAGADO);
-            }
-        } else {
-            if (totalPagado.compareTo(dto.getMontoTotal()) < 0) {
-                throw new RuntimeException("Las ventas al público general deben pagarse en su totalidad");
-            }
-            venta.setEstado(Venta.EstadoVenta.PAGADO);
+        BigDecimal fiado = dto.getMontoTotal().subtract(totalPagado);
+        if (fiado.signum() < 0) {
+            throw new IllegalArgumentException("Los pagos suman más que el total de la venta.");
         }
+        if (dto.getClienteId() != null) {
+            venta.setCliente(clienteRepository.findById(dto.getClienteId())
+                    .orElseThrow(() -> new RuntimeException("Cliente no encontrado")));
+        }
+        if (fiado.signum() > 0) fiar(venta.getCliente(), fiado);
+        venta.setEstado(fiado.signum() > 0 ? Venta.EstadoVenta.PENDIENTE_PAGO : Venta.EstadoVenta.PAGADO);
 
         Venta ventaGuardada = ventaRepository.save(venta);
 
@@ -79,13 +71,19 @@ public class VentaServiceImpl implements VentaService {
             detalle.setTipoItem(item.getTipoItem());
             detalle.setCantidad(item.getCantidad());
             detalle.setPrecioUnitarioVenta(item.getPrecioUnitarioPactado());
-            detalle.setSubtotal(item.getCantidad().multiply(item.getPrecioUnitarioPactado()));
+            detalle.setSubtotal(subtotal(item));
             detalle.setTipoPrecioAplicado(item.getTipoPrecio());
 
             if (item.getTipoItem() == DetalleVenta.TipoItem.PRODUCTO) {
                 VarianteProducto variante = varianteRepository.findById(item.getVarianteId())
                         .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
                 detalle.setVariante(variante);
+
+                BigDecimal minimo = inventarioService.precioMinimo(variante);
+                if (item.getPrecioUnitarioPactado().compareTo(minimo) < 0) {
+                    throw new IllegalArgumentException("El precio de " + variante.getProducto().getNombre()
+                            + " (" + variante.getNombreVariante() + ") no puede bajar de S/ " + minimo + ".");
+                }
 
                 inventarioService.vender(variante, item.getCantidad());
 
@@ -106,13 +104,7 @@ public class VentaServiceImpl implements VentaService {
             pago.setFechaPago(LocalDateTime.now());
             pagoVentaRepository.save(pago);
 
-            if (p.getMetodoPago().name().equals("EFECTIVO")) {
-                BigDecimal nuevoSaldo = cajaAbierta.getSaldoEsperadoEfectivo().add(p.getMonto());
-                cajaAbierta.setSaldoEsperadoEfectivo(nuevoSaldo);
-            } else {
-                BigDecimal nuevoSaldoDig = cajaAbierta.getSaldoEsperadoDigital().add(p.getMonto());
-                cajaAbierta.setSaldoEsperadoDigital(nuevoSaldoDig);
-            }
+            cajaAbierta.cobrar(p.getMetodoPago(), p.getMonto());
         }
 
         arqueoCajaRepository.save(cajaAbierta);
@@ -121,5 +113,33 @@ public class VentaServiceImpl implements VentaService {
         response.setId(ventaGuardada.getId());
         response.setTotal(ventaGuardada.getTotalVenta());
         return response;
+    }
+
+    /** Sin esto se podría vender bajo el costo mandando un total menor o un descuento. */
+    private void validarTotal(RegistrarVentaDTO dto) {
+        BigDecimal suma = dto.getDetalles().stream().map(this::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (dto.getDescuentoGlobal() != null && dto.getDescuentoGlobal().signum() > 0) {
+            throw new IllegalArgumentException("El descuento se aplica en el precio de cada producto.");
+        }
+        if (suma.compareTo(dto.getMontoTotal()) != 0) {
+            throw new IllegalArgumentException("El total no coincide con los productos: deben ser S/ " + suma + ".");
+        }
+    }
+
+    private BigDecimal subtotal(DetalleVentaRequest item) {
+        return item.getCantidad().multiply(item.getPrecioUnitarioPactado()).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private void fiar(Cliente cliente, BigDecimal monto) {
+        if (cliente == null) {
+            throw new IllegalArgumentException("Para vender fiado elige al cliente.");
+        }
+        BigDecimal limite = cliente.getLimiteCredito() != null ? cliente.getLimiteCredito() : BigDecimal.ZERO;
+        BigDecimal disponible = limite.subtract(cliente.getDeudaActual()).max(BigDecimal.ZERO);
+        if (monto.compareTo(disponible) > 0) {
+            throw new IllegalArgumentException("A " + cliente.getNombreCompleto() + " solo se le puede fiar S/ " + disponible + " más.");
+        }
+        cliente.setDeudaActual(cliente.getDeudaActual().add(monto));
+        clienteRepository.save(cliente);
     }
 }

@@ -11,6 +11,7 @@ public class VarianteResponseDTO {
     private Long id;
     private String nombreCompleto;
     private BigDecimal precioVenta;
+    private BigDecimal precioMinimo;
     private BigDecimal stockActual; // lo que se puede vender: no cuenta lo vencido
     private BigDecimal stockVencido;
     private UnidadMedida unidad;

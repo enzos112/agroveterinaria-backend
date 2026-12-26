@@ -22,7 +22,7 @@ public class RegistrarVentaDTO {
     @Valid
     private List<DetalleVentaRequest> detalles;
 
-    @NotEmpty(message = "Debe registrar al menos un pago")
+    @NotNull(message = "Faltan los pagos") // vacío si toda la venta es fiada
     @Valid
     private List<PagoVentaRequest> pagos;
 }

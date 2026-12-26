@@ -118,7 +118,7 @@ class StockYSeguridadTests {
 
         vender(kilo, "2.5").andExpect(status().isOk());
         verificarTotal(saco, "97.5");
-        vender(saco, "1").andExpect(status().isOk());
+        vender(saco, "1", "200", "YAPE").andExpect(status().isOk());
         assertStock(saco, "0");
         assertStock(kilo, "47.5");
         verificarTotal(saco, "47.5");
@@ -194,6 +194,54 @@ class StockYSeguridadTests {
     @Test
     void unaCompraConCantidadNegativaSeRechaza() throws Exception {
         comprar(producto("UNIDAD", false), "-5", null).andExpect(status().isBadRequest());
+    }
+
+    // ---------- precio y fiado ----------
+
+    @Test
+    void nuncaSeVendeBajoElCosto() throws Exception {
+        long kilo = producto("KILOGRAMO", false); // cuesta 5
+        long saco = presentacion(kilo, "30", true);
+        ingresar(kilo, "10", null).andExpect(status().isOk());
+        vender(kilo, "1", "4.99", "YAPE").andExpect(status().isBadRequest()).andExpect(content().string(containsString("S/ 5.00")));
+        vender(kilo, "1", "5", "YAPE").andExpect(status().isOk());
+
+        comprar(saco, "2", null).andExpect(status().isOk()); // 100 entre 30 kilos: 3.33 por kilo
+        vender(saco, "1", "99.99", "YAPE").andExpect(status().isBadRequest());
+        vender(saco, "1", "100", "YAPE").andExpect(status().isOk());
+
+        // Tampoco con un total menor ni con descuento
+        String cuerpo = "{\"montoTotal\":%s,\"descuentoGlobal\":%s,\"detalles\":[" + item(kilo, "1") + "],\"pagos\":[{\"monto\":%s,\"metodoPago\":\"YAPE\"}]}";
+        pedir(HttpMethod.POST, "/api/ventas", vendedor, cuerpo.formatted("1", "0", "1")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/ventas", vendedor, cuerpo.formatted("1", "9", "1")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void fiarRespetaElLimiteYLosAbonosPaganLoMasAntiguo() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "20", null).andExpect(status().isOk());
+        String json = pedir(HttpMethod.POST, "/api/clientes", vendedor, "{\"nombreCompleto\":\"Rosa Quispe\",\"limiteCredito\":50}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long cliente = ((Number) JsonPath.read(json, "$.id")).longValue();
+        BigDecimal efectivo = caja().getSaldoEsperadoEfectivo(), digital = caja().getSaldoEsperadoDigital();
+
+        fiar(null, collar, 1).andExpect(status().isBadRequest());
+        fiar(cliente, collar, 2).andExpect(status().isOk());
+        fiar(cliente, collar, 3).andExpect(status().isOk());
+        fiar(cliente, collar, 1).andExpect(status().isBadRequest());
+        assertStock(collar, "15");
+        assertEquals(0, efectivo.compareTo(caja().getSaldoEsperadoEfectivo())); // fiar no mete dinero en caja
+
+        abonar(cliente, "50.01", "EFECTIVO").andExpect(status().isBadRequest());
+        abonar(cliente, "0", "EFECTIVO").andExpect(status().isBadRequest());
+        abonar(cliente, "25", "EFECTIVO").andExpect(status().isOk()).andExpect(jsonPath("$.deudaActual").value(25.0));
+        pedir(HttpMethod.GET, "/api/clientes/" + cliente + "/ventas-pendientes", vendedor, null)
+                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].totalVenta").value(30.0)).andExpect(jsonPath("$[0].saldo").value(25.0));
+        abonar(cliente, "25", "YAPE").andExpect(status().isOk()).andExpect(jsonPath("$.deudaActual").value(0.0));
+        pedir(HttpMethod.GET, "/api/clientes/" + cliente + "/ventas-pendientes", vendedor, null).andExpect(jsonPath("$", hasSize(0)));
+
+        assertEquals(0, efectivo.add(new BigDecimal("25")).compareTo(caja().getSaldoEsperadoEfectivo()));
+        assertEquals(0, digital.add(new BigDecimal("25")).compareTo(caja().getSaldoEsperadoDigital()));
     }
 
     // ---------- seguridad ----------
@@ -296,8 +344,8 @@ class StockYSeguridadTests {
 
     ResultActions comprar(long variante, String cantidad, String vence) throws Exception {
         return pedir(HttpMethod.POST, "/api/compras", admin, """
-                {"proveedorId":%d,"fechaCompra":"%s","detalles":[{"varianteId":%d,"cantidad":%s,"costoUnitario":100,"fechaVencimiento":%s}]}
-                """.formatted(proveedorId, LocalDate.now(), variante, cantidad, texto(vence)));
+                {"proveedorId":%d,"fechaCompra":"%s","detalles":[{"varianteId":%d,"cantidad":%s,"costoUnitario":%s,"fechaVencimiento":%s}]}
+                """.formatted(proveedorId, LocalDate.now(), variante, cantidad, variantes.findById(variante).orElseThrow().getFactorConversion().compareTo(BigDecimal.ONE) > 0 ? "100" : "5", texto(vence)));
     }
 
     String item(long variante, String cantidad) {
@@ -310,6 +358,28 @@ class StockYSeguridadTests {
         return pedir(HttpMethod.POST, "/api/ventas", vendedor, """
                 {"montoTotal":%s,"descuentoGlobal":0,"detalles":[%s],"pagos":[{"monto":%s,"metodoPago":"EFECTIVO"}]}
                 """.formatted(total, item(variante, cantidad), total));
+    }
+
+    ResultActions vender(long variante, String cantidad, String precio, String metodo) throws Exception {
+        BigDecimal total = new BigDecimal(cantidad).multiply(new BigDecimal(precio));
+        return pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"montoTotal":%s,"detalles":[%s],"pagos":[{"monto":%s,"metodoPago":"%s"}]}
+                """.formatted(total, item(variante, cantidad).replace("Pactado\":10", "Pactado\":" + precio), total, metodo));
+    }
+
+    ResultActions fiar(Long cliente, long variante, int cantidad) throws Exception {
+        return pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"clienteId":%s,"montoTotal":%d,"detalles":[%s],"pagos":[]}
+                """.formatted(cliente, cantidad * 10, item(variante, "" + cantidad)));
+    }
+
+    ResultActions abonar(long cliente, String monto, String metodo) throws Exception {
+        return pedir(HttpMethod.POST, "/api/clientes/" + cliente + "/abono", vendedor,
+                "{\"monto\":%s,\"metodoPago\":\"%s\"}".formatted(monto, metodo));
+    }
+
+    ArqueoCaja caja() {
+        return cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).orElseThrow();
     }
 
     ResultActions ingresar(long variante, String cantidad, String vence) throws Exception {

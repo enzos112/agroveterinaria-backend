@@ -28,6 +28,7 @@ public class InventarioServiceImpl implements InventarioService {
     private final ProductoRepository productoRepository;
     private final AjusteStockRepository ajusteRepository;
     private final UsuarioRepository usuarioRepository;
+    private final DetalleCompraRepository detalleCompraRepository;
 
     @Override
     public LoteProducto ingresar(VarianteProducto variante, BigDecimal cantidad, LocalDate fechaVencimiento, LocalDate fechaIngreso) {
@@ -43,6 +44,19 @@ public class InventarioServiceImpl implements InventarioService {
     public void vender(VarianteProducto variante, BigDecimal cantidad) {
         descontar(variante, cantidad);
         actualizarTotal(variante.getProducto());
+    }
+
+    /** Lo que costó la presentación: nunca se vende por debajo. */
+    @Override
+    public BigDecimal precioMinimo(VarianteProducto variante) {
+        BigDecimal costoBase = variante.getProducto().getPrecioCompra();
+        BigDecimal factor = variante.getFactorConversion();
+        // El costo base está redondeado a céntimos: si sale de la última compra, vale el costo exacto de esta.
+        // Si no coincide, es que después lo editaron a mano o se compró otra presentación.
+        return detalleCompraRepository.findFirstByVarianteIdOrderByIdDesc(variante.getId())
+                .map(DetalleCompra::getCostoUnitario)
+                .filter(costo -> costo.divide(factor, 2, RoundingMode.HALF_UP).max(new BigDecimal("0.01")).compareTo(costoBase) == 0)
+                .orElseGet(() -> costoBase.multiply(factor).setScale(2, RoundingMode.CEILING));
     }
 
     @Override

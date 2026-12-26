@@ -269,6 +269,7 @@ public class ProductoServiceImpl implements ProductoService {
         String marca = v.getProducto().getMarca() != null ? " - " + v.getProducto().getMarca().getNombre() : "";
         dto.setNombreCompleto(v.getProducto().getNombre() + marca + " (" + v.getNombreVariante() + ")");
         dto.setPrecioVenta(v.getPrecioVentaPublico());
+        dto.setPrecioMinimo(inventarioService.precioMinimo(v));
         dto.setUnidad(v.getUnidadMedida());
         dto.setSePuedeAbrir(v.isSePuedeAbrir());
 

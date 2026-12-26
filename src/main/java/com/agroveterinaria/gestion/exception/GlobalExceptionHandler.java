@@ -37,10 +37,10 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno: " + ex.getMessage());
     }
 
-    // Otra venta o ajuste tocó el mismo stock justo antes
+    // Otra operación tocó el mismo stock, caja o cliente justo antes
     @ExceptionHandler(ConcurrencyFailureException.class)
     public ResponseEntity<String> handleConcurrencia(ConcurrencyFailureException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body("El stock cambió en ese momento. Vuelve a intentar.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body("Se registró otra operación en ese mismo momento. Vuelve a intentar.");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

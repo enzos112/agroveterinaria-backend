@@ -1,10 +1,10 @@
 package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.model.Cliente;
-import com.agroveterinaria.gestion.model.Venta;
-import com.agroveterinaria.gestion.repository.VentaRepository;
 import com.agroveterinaria.gestion.service.ClienteService;
+import com.agroveterinaria.gestion.dto.request.AbonoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearClienteDTO;
+import com.agroveterinaria.gestion.dto.response.VentaPendienteDTO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,7 +20,6 @@ import java.util.List;
 public class ClienteController {
 
     private final ClienteService clienteService;
-    private final VentaRepository ventaRepository;
 
     @GetMapping
     public ResponseEntity<Page<Cliente>> listar(Pageable pageable) {
@@ -47,15 +46,13 @@ public class ClienteController {
         return ResponseEntity.ok(clienteService.actualizar(id, cliente));
     }
 
-    // Verifica que la clase tenga: @RequestMapping("/api/clientes")
-
     @GetMapping("/{id}/ventas-pendientes")
-    public ResponseEntity<List<Venta>> obtenerVentasPendientes(@PathVariable("id") Long id) {
-        System.out.println("DEBUG: Entrando a buscar ventas para cliente ID: " + id);
+    public ResponseEntity<List<VentaPendienteDTO>> obtenerVentasPendientes(@PathVariable Long id) {
+        return ResponseEntity.ok(clienteService.ventasPendientes(id));
+    }
 
-        List<Venta> ventas = ventaRepository.findByClienteIdAndEstado(id, Venta.EstadoVenta.PENDIENTE_PAGO);
-
-        System.out.println("DEBUG: Ventas encontradas: " + ventas.size());
-        return ResponseEntity.ok(ventas);
+    @PostMapping("/{id}/abono")
+    public ResponseEntity<Cliente> registrarAbono(@PathVariable Long id, @Valid @RequestBody AbonoDTO dto) {
+        return ResponseEntity.ok(clienteService.registrarAbono(id, dto));
     }
 }
