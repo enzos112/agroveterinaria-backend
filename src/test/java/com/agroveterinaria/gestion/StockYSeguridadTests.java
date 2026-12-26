@@ -48,6 +48,7 @@ class StockYSeguridadTests {
     @Autowired LoteProductoRepository lotes;
     @Autowired VarianteProductoRepository variantes;
     @Autowired AjusteStockRepository ajustes;
+    @Autowired SalidaLoteRepository salidas;
 
     String admin, vendedor;
     long proveedorId;
@@ -220,9 +221,7 @@ class StockYSeguridadTests {
     void fiarRespetaElLimiteYLosAbonosPaganLoMasAntiguo() throws Exception {
         long collar = producto("UNIDAD", false);
         ingresar(collar, "20", null).andExpect(status().isOk());
-        String json = pedir(HttpMethod.POST, "/api/clientes", vendedor, "{\"nombreCompleto\":\"Rosa Quispe\",\"limiteCredito\":50}")
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        long cliente = ((Number) JsonPath.read(json, "$.id")).longValue();
+        long cliente = cliente("50");
         BigDecimal efectivo = caja().getSaldoEsperadoEfectivo(), digital = caja().getSaldoEsperadoDigital();
 
         fiar(null, collar, 1).andExpect(status().isBadRequest());
@@ -242,6 +241,86 @@ class StockYSeguridadTests {
 
         assertEquals(0, efectivo.add(new BigDecimal("25")).compareTo(caja().getSaldoEsperadoEfectivo()));
         assertEquals(0, digital.add(new BigDecimal("25")).compareTo(caja().getSaldoEsperadoDigital()));
+    }
+
+    @Test
+    void soloElAdministradorDecideElLimiteDeCredito() throws Exception {
+        long cliente = cliente("50");
+        String ruta = "/api/clientes/" + cliente, datos = "{\"nombreCompleto\":\"Rosa Flores\",\"limiteCredito\":%s}";
+        pedir(HttpMethod.PUT, ruta, vendedor, datos.formatted("500")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.PUT, ruta, vendedor, datos.formatted("50")).andExpect(status().isOk());
+        pedir(HttpMethod.PUT, ruta, admin, datos.formatted("60")).andExpect(jsonPath("$.limiteCredito").value(60));
+        pedir(HttpMethod.POST, "/api/clientes", vendedor, datos.formatted("10")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/clientes", vendedor, datos.formatted("0")).andExpect(status().isOk());
+    }
+
+    // ---------- anulación ----------
+
+    @Test
+    void anularDevuelveElStockASusLotesYElDineroALaCaja() throws Exception {
+        long vacuna = producto("UNIDAD", true);
+        comprar(vacuna, "2", LocalDate.now().toString()).andExpect(status().isOk());
+        comprar(vacuna, "5", VENCE).andExpect(status().isOk());
+        BigDecimal efectivo = caja().getSaldoEsperadoEfectivo();
+        BigDecimal vendidoHoy = vendidoHoy();
+
+        long venta = idVenta(vender(vacuna, "3"));
+        assertEquals(List.of("0.00", "4.00"), stocks(vacuna));
+        anular(venta, vendedor).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/ventas/" + venta + "/anular", admin, "{\"motivo\":\" \"}").andExpect(status().isBadRequest());
+
+        anular(venta, admin).andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("ANULADO"))
+                .andExpect(jsonPath("$.motivoAnulacion").value("Error"));
+        assertEquals(List.of("2.00", "5.00"), stocks(vacuna));
+        verificarTotal(vacuna, "7");
+        assertEquals(0, efectivo.compareTo(caja().getSaldoEsperadoEfectivo()));
+        assertEquals(0, vendidoHoy.compareTo(vendidoHoy()));
+
+        anular(venta, admin).andExpect(status().isBadRequest());
+        assertEquals(List.of("2.00", "5.00"), stocks(vacuna));
+    }
+
+    @Test
+    void anularUnaFiadaConAbonoBorraLaDeudaYDevuelveElAbono() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "10", null).andExpect(status().isOk());
+        long cliente = cliente("100");
+        long venta = idVenta(fiar(cliente, collar, 4));
+        fiar(cliente, collar, 1).andExpect(status().isOk());
+        BigDecimal digital = caja().getSaldoEsperadoDigital();
+        abonar(cliente, "15", "YAPE").andExpect(status().isOk());
+
+        anular(venta, admin).andExpect(status().isOk());
+        assertStock(collar, "9");
+        assertEquals(0, digital.compareTo(caja().getSaldoEsperadoDigital()));
+        // Queda solo la otra venta
+        abonar(cliente, "10", "YAPE").andExpect(status().isOk()).andExpect(jsonPath("$.deudaActual").value(0.0));
+    }
+
+    @Test
+    void unaVentaSinLoteAnotadoSoloSeAnulaSiNoHayDuda() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        long una = idVenta(vender(collar, "2")), otra = idVenta(vender(collar, "1"));
+        salidas.deleteAll();
+        anular(una, admin).andExpect(status().isOk());
+        assertStock(collar, "4");
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        anular(otra, admin).andExpect(status().isBadRequest());
+        assertStock(collar, "9");
+    }
+
+    @Test
+    void elHistorialMuestraCadaVenta() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        int venta = (int) idVenta(vender(collar, "2"));
+        pedir(HttpMethod.GET, "/api/ventas?fecha=" + LocalDate.now(), vendedor, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(venta))
+                .andExpect(jsonPath("$.content[0].nombreVendedor").value("Vendedor"))
+                .andExpect(jsonPath("$.content[0].productos[0].cantidad").value(2.0))
+                .andExpect(jsonPath("$.content[0].pagos[0].metodoPago").value("EFECTIVO"));
+        pedir(HttpMethod.GET, "/api/ventas?fecha=2020-01-01", vendedor, null).andExpect(jsonPath("$.totalElements").value(0));
     }
 
     // ---------- seguridad ----------
@@ -376,6 +455,29 @@ class StockYSeguridadTests {
     ResultActions abonar(long cliente, String monto, String metodo) throws Exception {
         return pedir(HttpMethod.POST, "/api/clientes/" + cliente + "/abono", vendedor,
                 "{\"monto\":%s,\"metodoPago\":\"%s\"}".formatted(monto, metodo));
+    }
+
+    long cliente(String limite) throws Exception {
+        String json = pedir(HttpMethod.POST, "/api/clientes", admin, "{\"nombreCompleto\":\"Rosa Quispe\",\"limiteCredito\":" + limite + "}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(json, "$.id")).longValue();
+    }
+
+    long idVenta(ResultActions venta) throws Exception {
+        return ((Number) JsonPath.read(venta.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.id")).longValue();
+    }
+
+    ResultActions anular(long venta, String token) throws Exception {
+        return pedir(HttpMethod.POST, "/api/ventas/" + venta + "/anular", token, "{\"motivo\":\"Error\"}");
+    }
+
+    BigDecimal vendidoHoy() throws Exception {
+        String json = pedir(HttpMethod.GET, "/api/dashboard/resumen", admin, null).andReturn().getResponse().getContentAsString();
+        return new BigDecimal(JsonPath.read(json, "$.totalVentasHoy").toString());
+    }
+
+    List<String> stocks(long variante) {
+        return lotesDe(variante).stream().map(l -> l.getStockActual().toString()).toList();
     }
 
     ArqueoCaja caja() {

@@ -18,6 +18,8 @@ public interface LoteProductoRepository extends JpaRepository<LoteProducto, Long
     @Query("SELECT l FROM LoteProducto l WHERE l.fechaVencimiento BETWEEN :hoy AND :limite AND l.stockActual > 0")
     List<LoteProducto> findLotesPorVencer(LocalDate hoy, LocalDate limite);
 
+    List<LoteProducto> findByVarianteId(Long varianteId);
+
     /** Todo lo que hay del producto, en unidad base: 2 sacos de 50 más 3 kilos sueltos son 103. */
     @Query("SELECT COALESCE(SUM(l.stockActual * COALESCE(v.factorConversion, 1)), 0) " +
             "FROM LoteProducto l JOIN l.variante v WHERE v.producto.id = :productoId")

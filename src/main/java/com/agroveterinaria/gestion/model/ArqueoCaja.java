@@ -59,6 +59,14 @@ public class ArqueoCaja {
         }
     }
 
+    /** Sale por el mismo medio por el que entró. */
+    public void devolver(PagoVenta.MetodoPago metodo, BigDecimal monto) {
+        if (metodo == PagoVenta.MetodoPago.EFECTIVO && saldoEsperadoEfectivo.compareTo(monto) < 0) {
+            throw new IllegalArgumentException("No alcanza el efectivo de la caja para devolver: hay S/ " + saldoEsperadoEfectivo + ".");
+        }
+        cobrar(metodo, monto.negate());
+    }
+
     public enum EstadoCaja {
         ABIERTA, CERRADA
     }

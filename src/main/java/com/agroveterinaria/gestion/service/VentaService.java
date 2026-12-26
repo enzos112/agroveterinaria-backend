@@ -2,7 +2,13 @@ package com.agroveterinaria.gestion.service;
 
 import com.agroveterinaria.gestion.dto.request.RegistrarVentaDTO;
 import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDate;
 
 public interface VentaService {
     VentaResponseDTO registrarVenta(RegistrarVentaDTO dto);
+    Page<VentaResponseDTO> listar(LocalDate fecha, Pageable pageable);
+    VentaResponseDTO anular(Long id, String motivo);
 }

@@ -3,19 +3,25 @@ package com.agroveterinaria.gestion.service.impl;
 import com.agroveterinaria.gestion.dto.request.DetalleVentaRequest;
 import com.agroveterinaria.gestion.dto.request.PagoVentaRequest;
 import com.agroveterinaria.gestion.dto.request.RegistrarVentaDTO;
+import com.agroveterinaria.gestion.dto.response.DetalleVentaResponseDTO;
+import com.agroveterinaria.gestion.dto.response.PagoVentaResponseDTO;
 import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.VentaService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Service
 @RequiredArgsConstructor
@@ -85,15 +91,15 @@ public class VentaServiceImpl implements VentaService {
                             + " (" + variante.getNombreVariante() + ") no puede bajar de S/ " + minimo + ".");
                 }
 
-                inventarioService.vender(variante, item.getCantidad());
+                detalleVentaRepository.save(detalle);
+                inventarioService.vender(detalle);
 
             } else {
                 Servicio servicio = servicioRepository.findById(item.getServicioId())
                         .orElseThrow(() -> new RuntimeException("Servicio no encontrado"));
                 detalle.setServicio(servicio);
+                detalleVentaRepository.save(detalle);
             }
-
-            detalleVentaRepository.save(detalle);
         }
 
         for (PagoVentaRequest p : dto.getPagos()) {
@@ -113,6 +119,83 @@ public class VentaServiceImpl implements VentaService {
         response.setId(ventaGuardada.getId());
         response.setTotal(ventaGuardada.getTotalVenta());
         return response;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<VentaResponseDTO> listar(LocalDate fecha, Pageable pageable) {
+        Page<Venta> ventas = fecha == null ? ventaRepository.findAll(pageable)
+                : ventaRepository.findByFechaVentaBetween(fecha.atStartOfDay(), fecha.atTime(LocalTime.MAX), pageable);
+        return ventas.map(this::mapToDTO);
+    }
+
+    /** Devuelve los productos a sus lotes, el dinero desde la caja abierta y borra lo que quedaba fiado. */
+    @Override
+    @Transactional
+    public VentaResponseDTO anular(Long id, String motivo) {
+        Venta venta = ventaRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Esa venta no existe."));
+        if (venta.getEstado() == Venta.EstadoVenta.ANULADO) {
+            throw new IllegalArgumentException("Esta venta ya estaba anulada.");
+        }
+
+        for (DetalleVenta detalle : venta.getDetalles()) {
+            if (detalle.getVariante() != null) inventarioService.devolver(detalle);
+        }
+
+        BigDecimal pagado = BigDecimal.ZERO;
+        if (!venta.getPagos().isEmpty()) {
+            ArqueoCaja caja = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
+                    .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para devolver el dinero."));
+            for (PagoVenta pago : venta.getPagos()) {
+                caja.devolver(pago.getMetodoPago(), pago.getMonto());
+                pagado = pagado.add(pago.getMonto());
+            }
+        }
+
+        BigDecimal fiado = venta.getTotalVenta().subtract(pagado);
+        if (fiado.signum() > 0) {
+            Cliente cliente = venta.getCliente();
+            cliente.setDeudaActual(cliente.getDeudaActual().subtract(fiado));
+        }
+
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        venta.setAnuladaPor(usuarioRepository.findByNombreUsuario(username)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado")));
+        venta.setFechaAnulacion(LocalDateTime.now());
+        venta.setMotivoAnulacion(motivo.trim());
+        venta.setEstado(Venta.EstadoVenta.ANULADO);
+        return mapToDTO(venta);
+    }
+
+    private VentaResponseDTO mapToDTO(Venta venta) {
+        VentaResponseDTO dto = new VentaResponseDTO();
+        dto.setId(venta.getId());
+        dto.setFecha(venta.getFechaVenta());
+        dto.setNombreVendedor(venta.getUsuario().getNombreCompleto());
+        if (venta.getCliente() != null) dto.setNombreCliente(venta.getCliente().getNombreCompleto());
+        dto.setTotal(venta.getTotalVenta());
+        dto.setDescuentoAplicado(venta.getMontoDescuentoGlobal());
+        dto.setEstado(venta.getEstado());
+        dto.setProductos(venta.getDetalles().stream().map(this::mapDetalle).toList());
+        dto.setPagos(venta.getPagos().stream()
+                .map(p -> new PagoVentaResponseDTO(p.getFechaPago(), p.getMetodoPago(), p.getMonto())).toList());
+        if (venta.getAnuladaPor() != null) dto.setAnuladaPor(venta.getAnuladaPor().getNombreCompleto());
+        dto.setFechaAnulacion(venta.getFechaAnulacion());
+        dto.setMotivoAnulacion(venta.getMotivoAnulacion());
+        return dto;
+    }
+
+    private DetalleVentaResponseDTO mapDetalle(DetalleVenta detalle) {
+        VarianteProducto variante = detalle.getVariante();
+        DetalleVentaResponseDTO dto = new DetalleVentaResponseDTO();
+        dto.setNombreItem(variante != null
+                ? variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")"
+                : detalle.getServicio().getNombre());
+        dto.setCantidad(detalle.getCantidad());
+        dto.setPrecioUnitario(detalle.getPrecioUnitarioVenta());
+        dto.setSubtotal(detalle.getSubtotal());
+        return dto;
     }
 
     /** Sin esto se podría vender bajo el costo mandando un total menor o un descuento. */

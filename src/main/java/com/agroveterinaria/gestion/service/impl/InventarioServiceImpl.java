@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -27,6 +28,7 @@ public class InventarioServiceImpl implements InventarioService {
     private final VarianteProductoRepository varianteRepository;
     private final ProductoRepository productoRepository;
     private final AjusteStockRepository ajusteRepository;
+    private final SalidaLoteRepository salidaRepository;
     private final UsuarioRepository usuarioRepository;
     private final DetalleCompraRepository detalleCompraRepository;
 
@@ -41,9 +43,32 @@ public class InventarioServiceImpl implements InventarioService {
     }
 
     @Override
-    public void vender(VarianteProducto variante, BigDecimal cantidad) {
-        descontar(variante, cantidad);
-        actualizarTotal(variante.getProducto());
+    public void vender(DetalleVenta detalle) {
+        descontar(detalle.getVariante(), detalle.getCantidad()).forEach((lote, cantidad) -> {
+            SalidaLote salida = new SalidaLote();
+            salida.setDetalle(detalle);
+            salida.setLote(lote);
+            salida.setCantidad(cantidad);
+            salidaRepository.save(salida);
+        });
+        actualizarTotal(detalle.getVariante().getProducto());
+    }
+
+    @Override
+    public void devolver(DetalleVenta detalle) {
+        List<SalidaLote> salidas = salidaRepository.findByDetalleId(detalle.getId());
+        for (SalidaLote salida : salidas) {
+            sumar(salida.getLote(), salida.getCantidad());
+        }
+        if (salidas.isEmpty()) {
+            // Las primeras ventas no anotaban el lote: solo hay certeza si el producto tuvo uno
+            List<LoteProducto> lotes = loteRepository.findByVarianteId(detalle.getVariante().getId());
+            if (lotes.size() != 1) {
+                throw new IllegalArgumentException("No se sabe de qué lote salió " + nombre(detalle.getVariante()) + ". No se anuló la venta.");
+            }
+            sumar(lotes.getFirst(), detalle.getCantidad());
+        }
+        actualizarTotal(detalle.getVariante().getProducto());
     }
 
     /** Lo que costó la presentación: nunca se vende por debajo. */
@@ -70,7 +95,8 @@ public class InventarioServiceImpl implements InventarioService {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Falta una presentación de 1 unidad base para vender suelto."));
 
-        LocalDate vence = descontar(cerrada, BigDecimal.ONE);
+        // El primero en salir es el que vence antes
+        LocalDate vence = descontar(cerrada, BigDecimal.ONE).keySet().iterator().next().getFechaVencimiento();
         crearLote(suelta, cerrada.getFactorConversion(), vence, LocalDate.now());
         actualizarTotal(cerrada.getProducto());
         return cerrada.getProducto();
@@ -107,8 +133,8 @@ public class InventarioServiceImpl implements InventarioService {
         return producto;
     }
 
-    /** Saca de los lotes que vencen antes, sin tocar los vencidos. Devuelve el vencimiento más próximo de lo que salió. */
-    private LocalDate descontar(VarianteProducto variante, BigDecimal cantidad) {
+    /** Saca de los lotes que vencen antes, sin tocar los vencidos. Devuelve cuánto salió de cada uno, en ese orden. */
+    private Map<LoteProducto, BigDecimal> descontar(VarianteProducto variante, BigDecimal cantidad) {
         LocalDate hoy = LocalDate.now();
         Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(variante.getId()).stream()
                 .collect(Collectors.partitioningBy(l -> !l.vencido(hoy)));
@@ -120,14 +146,16 @@ public class InventarioServiceImpl implements InventarioService {
                     + (vencido.signum() > 0 ? " (más " + texto(vencido) + " vencidos, que no se pueden vender)." : "."));
         }
 
+        Map<LoteProducto, BigDecimal> salidas = new LinkedHashMap<>();
         BigDecimal pendiente = cantidad;
         for (LoteProducto lote : vigentes) {
             if (pendiente.signum() == 0) break;
             BigDecimal sale = lote.getStockActual().min(pendiente);
             lote.setStockActual(lote.getStockActual().subtract(sale));
             pendiente = pendiente.subtract(sale);
+            salidas.put(lote, sale);
         }
-        return vigentes.getFirst().getFechaVencimiento();
+        return salidas;
     }
 
     private LoteProducto crearLote(VarianteProducto variante, BigDecimal cantidad, LocalDate vence, LocalDate ingreso) {
@@ -160,6 +188,10 @@ public class InventarioServiceImpl implements InventarioService {
     private VarianteProducto buscarVariante(Long id) {
         return varianteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Presentación no encontrada"));
+    }
+
+    private static void sumar(LoteProducto lote, BigDecimal cantidad) {
+        lote.setStockActual(lote.getStockActual().add(cantidad));
     }
 
     private static BigDecimal sumar(List<LoteProducto> lotes) {

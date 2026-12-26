@@ -17,4 +17,9 @@ public class VentaResponseDTO {
     private EstadoVenta estado;
 
     private List<DetalleVentaResponseDTO> productos;
+    private List<PagoVentaResponseDTO> pagos;
+
+    private String anuladaPor;
+    private LocalDateTime fechaAnulacion;
+    private String motivoAnulacion;
 }

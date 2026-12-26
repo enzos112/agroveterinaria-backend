@@ -41,6 +41,14 @@ public class Venta {
     @Column(nullable = false)
     private EstadoVenta estado;
 
+    // Solo si se anuló
+    @ManyToOne
+    @JoinColumn(name = "anulada_por_id")
+    private Usuario anuladaPor;
+    private LocalDateTime fechaAnulacion;
+    @Column(length = 200)
+    private String motivoAnulacion;
+
     @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL)
     private List<DetalleVenta> detalles;
 

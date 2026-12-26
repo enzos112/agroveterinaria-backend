@@ -8,6 +8,7 @@ import com.agroveterinaria.gestion.service.ClienteService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -39,6 +40,7 @@ public class ClienteServiceImpl implements ClienteService {
         if (cliente.getDeudaActual() == null) {
             cliente.setDeudaActual(BigDecimal.ZERO);
         }
+        validarLimite(BigDecimal.ZERO, cliente.getLimiteCredito());
         return clienteRepository.save(cliente);
     }
 
@@ -48,6 +50,7 @@ public class ClienteServiceImpl implements ClienteService {
         Cliente clienteExistente = clienteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
 
+        validarLimite(clienteExistente.getLimiteCredito(), datos.getLimiteCredito());
         clienteExistente.setNombreCompleto(datos.getNombreCompleto());
         clienteExistente.setTelefono(datos.getTelefono());
         clienteExistente.setLimiteCredito(datos.getLimiteCredito());
@@ -101,6 +104,17 @@ public class ClienteServiceImpl implements ClienteService {
         cliente.setDeudaActual(cliente.getDeudaActual().subtract(dto.getMonto()));
         caja.cobrar(dto.getMetodoPago(), dto.getMonto());
         return cliente;
+    }
+
+    /** Quien vende no puede decidir cuánto se fía. */
+    private void validarLimite(BigDecimal actual, BigDecimal nuevo) {
+        boolean esAdmin = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        BigDecimal antes = actual != null ? actual : BigDecimal.ZERO;
+        BigDecimal despues = nuevo != null ? nuevo : BigDecimal.ZERO;
+        if (!esAdmin && antes.compareTo(despues) != 0) {
+            throw new IllegalArgumentException("Solo el administrador puede cambiar el límite de crédito.");
+        }
     }
 
     private BigDecimal saldo(Venta venta) {
