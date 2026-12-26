@@ -2,7 +2,9 @@ package com.agroveterinaria.gestion.service;
 
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
+import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.model.Compra;
+import com.agroveterinaria.gestion.model.PagoProveedor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -13,4 +15,6 @@ public interface CompraService {
     Compra registrarCompra(RegistrarCompraDTO dto);
     Page<Compra> listarCompras(Long proveedorId, Compra.EstadoPagoCompra estadoPago, LocalDate fechaInicio, LocalDate fechaFin, Pageable pageable);
     List<DeudaProveedorDTO> obtenerDeudasPorProveedor();
+    List<PagoProveedor> listarPagos(Long compraId);
+    Compra pagar(Long compraId, PagoCompraRequest dto);
 }

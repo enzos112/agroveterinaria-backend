@@ -49,6 +49,7 @@ class StockYSeguridadTests {
     @Autowired VarianteProductoRepository variantes;
     @Autowired AjusteStockRepository ajustes;
     @Autowired SalidaLoteRepository salidas;
+    @Autowired CompraRepository compras;
 
     String admin, vendedor;
     long proveedorId;
@@ -573,6 +574,78 @@ class StockYSeguridadTests {
                 """.formatted(productoId, factor, seAbre))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(json, "$.presentaciones[1].id")).longValue();
+    }
+
+    // ---------- pagos a proveedores ----------
+
+    @Test
+    void pagarAUnProveedorBajaLaDeudaYSaleDeDondeCorresponde() throws Exception {
+        comprar(producto("UNIDAD", false), "4", null).andExpect(status().isOk()); // debe 20
+        long compra = compras.findAll().getLast().getId();
+        BigDecimal efectivo = caja().getSaldoEsperadoEfectivo(), digital = caja().getSaldoEsperadoDigital();
+        BigDecimal aProveedores = pagadoProveedores();
+
+        pagar(compra, "20.01", "BANCO", admin).andExpect(status().isBadRequest()).andExpect(content().string(containsString("20.00")));
+        pagar(compra, "0", "BANCO", admin).andExpect(status().isBadRequest());
+        pagar(compra, "5", "BANCO", vendedor).andExpect(status().isForbidden());
+
+        pagar(compra, "12.50", "BANCO", admin).andExpect(status().isOk()).andExpect(jsonPath("$.estadoPago").value("PARCIAL"));
+        assertEquals(efectivo, caja().getSaldoEsperadoEfectivo());
+
+        pagar(compra, "7.50", "EFECTIVO_CAJA", admin).andExpect(status().isOk()).andExpect(jsonPath("$.estadoPago").value("PAGADO"));
+        assertEquals(efectivo.subtract(new BigDecimal("7.50")), caja().getSaldoEsperadoEfectivo());
+        assertEquals(digital, caja().getSaldoEsperadoDigital());
+        assertEquals(0, aProveedores.add(new BigDecimal("7.50")).compareTo(pagadoProveedores()));
+
+        pagar(compra, "0.01", "BANCO", admin).andExpect(status().isBadRequest());
+        pedir(HttpMethod.GET, "/api/compras/" + compra + "/pagos", admin, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2))).andExpect(jsonPath("$[0].compra").doesNotExist());
+    }
+
+    @Test
+    void sinEfectivoSuficienteNoSePagaNiSeCompra() throws Exception {
+        long variante = producto("UNIDAD", false);
+        comprar(variante, "1000", null).andExpect(status().isOk());
+        Compra compra = compras.findAll().getLast();
+        BigDecimal efectivo = caja().getSaldoEsperadoEfectivo();
+        assertTrue(efectivo.compareTo(new BigDecimal("4000")) < 0);
+
+        pagar(compra.getId(), "4000", "EFECTIVO_CAJA", admin).andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("No alcanza el efectivo")));
+        comprarEnEfectivo(variante, "4000", true).andExpect(status().isBadRequest());
+        assertEquals(0, compra.deuda().compareTo(compras.findById(compra.getId()).orElseThrow().deuda()));
+        assertEquals(efectivo, caja().getSaldoEsperadoEfectivo());
+        assertStock(variante, "1000");
+
+        comprarEnEfectivo(variante, "3", false).andExpect(status().isOk());
+        assertEquals(efectivo, caja().getSaldoEsperadoEfectivo());
+        comprarEnEfectivo(variante, "3", true).andExpect(status().isOk());
+        assertEquals(efectivo.subtract(new BigDecimal("3.00")), caja().getSaldoEsperadoEfectivo());
+    }
+
+    @Test
+    void dosPagosALaVezNoSePisan() throws Exception {
+        comprar(producto("UNIDAD", false), "4", null).andExpect(status().isOk());
+        Compra una = compras.findAll().getLast(), otra = compras.findById(una.getId()).orElseThrow();
+        una.setMontoPagado(BigDecimal.TEN);
+        compras.save(una);
+        otra.setMontoPagado(BigDecimal.TEN);
+        assertThrows(ObjectOptimisticLockingFailureException.class, () -> compras.save(otra));
+    }
+
+    BigDecimal pagadoProveedores() {
+        return caja().getPagadoProveedores() == null ? BigDecimal.ZERO : caja().getPagadoProveedores();
+    }
+
+    ResultActions pagar(long compra, String monto, String metodo, String token) throws Exception {
+        return pedir(HttpMethod.POST, "/api/compras/" + compra + "/pagos", token,
+                "{\"monto\":%s,\"metodoPago\":\"%s\"}".formatted(monto, metodo));
+    }
+
+    ResultActions comprarEnEfectivo(long variante, String pagado, boolean saleDeCaja) throws Exception {
+        return pedir(HttpMethod.POST, "/api/compras", admin, """
+                {"proveedorId":%d,"fechaCompra":"%s","montoPagado":%s,"metodoPago":"EFECTIVO","saleDeCaja":%s,"detalles":[{"varianteId":%d,"cantidad":1000,"costoUnitario":5}]}
+                """.formatted(proveedorId, LocalDate.now(), pagado, saleDeCaja, variante));
     }
 
     ResultActions comprar(long variante, String cantidad, String vence) throws Exception {

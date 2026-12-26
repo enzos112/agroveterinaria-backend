@@ -25,6 +25,9 @@ public class RegistrarCompraDTO {
 
     private Compra.MetodoPago metodoPago;
 
+    /** El efectivo que se paga ahora sale de la caja abierta. */
+    private boolean saleDeCaja;
+
     @NotEmpty(message = "La compra debe tener al menos un producto")
     @Valid
     private List<DetalleCompraRequest> detalles;

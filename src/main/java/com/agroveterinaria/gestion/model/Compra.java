@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.Data;
@@ -13,6 +14,11 @@ public class Compra {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Dos pagos a la vez no pueden pisarse: el segundo falla. */
+    @Version
+    @JsonIgnore
+    private long version;
 
     @ManyToOne
     @JoinColumn(name = "proveedor_id", nullable = false)
@@ -40,6 +46,10 @@ public class Compra {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private EstadoPagoCompra estadoPago;
+
+    public BigDecimal deuda() {
+        return montoPagado == null ? costoTotalProductos : costoTotalProductos.subtract(montoPagado);
+    }
 
     public enum EstadoPagoCompra {
         PAGADO, DEUDA, PARCIAL

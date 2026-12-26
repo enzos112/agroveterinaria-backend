@@ -7,10 +7,11 @@ import java.math.BigDecimal;
 
 @Data
 public class PagoCompraRequest {
-    @NotNull
-    @PositiveOrZero
+    @NotNull(message = "El monto es obligatorio")
+    @Positive(message = "El pago debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal monto;
 
-    @NotNull
+    @NotNull(message = "Indica de dónde sale el dinero")
     private MetodoPagoProveedor metodoPago;
 }

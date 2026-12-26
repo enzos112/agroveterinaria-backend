@@ -1,5 +1,7 @@
 package com.agroveterinaria.gestion.service.impl;
 
+import java.time.LocalDateTime;
+import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.request.DetalleCompraRequest;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
@@ -27,6 +29,8 @@ public class CompraServiceImpl implements CompraService {
     private final ProveedorRepository proveedorRepository;
     private final VarianteProductoRepository varianteRepository;
     private final InventarioService inventarioService;
+    private final PagoProveedorRepository pagoProveedorRepository;
+    private final ArqueoCajaRepository arqueoCajaRepository;
 
     @Override
     @Transactional
@@ -46,6 +50,10 @@ public class CompraServiceImpl implements CompraService {
             compra.setMetodoPago(dto.getMetodoPago() != null ? dto.getMetodoPago() : Compra.MetodoPago.TRANSFERENCIA);
         } else {
             compra.setMetodoPago(Compra.MetodoPago.CREDITO);
+        }
+
+        if (dto.isSaleDeCaja() && compra.getMetodoPago() == Compra.MetodoPago.EFECTIVO) {
+            cajaAbierta().pagarProveedor(compra.getMontoPagado().setScale(2, RoundingMode.HALF_UP));
         }
 
         compra.setEstadoPago(Compra.EstadoPagoCompra.DEUDA);
@@ -109,5 +117,40 @@ public class CompraServiceImpl implements CompraService {
     @Override
     public List<DeudaProveedorDTO> obtenerDeudasPorProveedor() {
         return compraRepository.obtenerDeudasPorProveedor();
+    }
+
+    @Override
+    public List<PagoProveedor> listarPagos(Long compraId) {
+        return pagoProveedorRepository.findByCompraId(compraId);
+    }
+
+    @Override
+    @Transactional
+    public Compra pagar(Long compraId, PagoCompraRequest dto) {
+        Compra compra = compraRepository.findById(compraId)
+                .orElseThrow(() -> new IllegalArgumentException("Esa compra ya no existe."));
+        BigDecimal deuda = compra.deuda();
+        if (dto.getMonto().compareTo(deuda) > 0) {
+            throw new IllegalArgumentException("El pago supera la deuda, que es de S/ " + deuda + ".");
+        }
+        if (dto.getMetodoPago() == PagoProveedor.MetodoPagoProveedor.EFECTIVO_CAJA) {
+            cajaAbierta().pagarProveedor(dto.getMonto());
+        }
+
+        PagoProveedor pago = new PagoProveedor();
+        pago.setCompra(compra);
+        pago.setMonto(dto.getMonto());
+        pago.setMetodoPago(dto.getMetodoPago());
+        pago.setFechaPago(LocalDateTime.now());
+        pagoProveedorRepository.save(pago);
+
+        compra.setMontoPagado(compra.getCostoTotalProductos().subtract(deuda).add(dto.getMonto()));
+        compra.setEstadoPago(compra.deuda().signum() == 0 ? Compra.EstadoPagoCompra.PAGADO : Compra.EstadoPagoCompra.PARCIAL);
+        return compra;
+    }
+
+    private ArqueoCaja cajaAbierta() {
+        return arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
+                .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para pagar con su efectivo."));
     }
 }

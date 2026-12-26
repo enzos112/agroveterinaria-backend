@@ -29,6 +29,7 @@ public class ArqueoCajaServiceImpl implements ArqueoCajaService {
         arqueo.setEstado(ArqueoCaja.EstadoCaja.ABIERTA);
         arqueo.setSaldoEsperadoEfectivo(arqueo.getSaldoInicialEfectivo());
         arqueo.setSaldoEsperadoDigital(BigDecimal.ZERO);
+        arqueo.setPagadoProveedores(BigDecimal.ZERO);
 
         return arqueoCajaRepository.save(arqueo);
     }

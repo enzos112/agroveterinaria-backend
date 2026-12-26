@@ -36,6 +36,10 @@ public class ArqueoCaja {
     @Column(precision = 10, scale = 2)
     private BigDecimal saldoEsperadoDigital;
 
+    /** Efectivo de esta caja que se fue en pagos a proveedores. Vacío en las cajas anteriores a este dato. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal pagadoProveedores;
+
     @PositiveOrZero
     @Column(precision = 10, scale = 2)
     private BigDecimal saldoRealEfectivo;
@@ -65,6 +69,14 @@ public class ArqueoCaja {
             throw new IllegalArgumentException("No alcanza el efectivo de la caja para devolver: hay S/ " + saldoEsperadoEfectivo + ".");
         }
         cobrar(metodo, monto.negate());
+    }
+
+    public void pagarProveedor(BigDecimal monto) {
+        if (saldoEsperadoEfectivo.compareTo(monto) < 0) {
+            throw new IllegalArgumentException("No alcanza el efectivo de la caja: hay S/ " + saldoEsperadoEfectivo + ".");
+        }
+        saldoEsperadoEfectivo = saldoEsperadoEfectivo.subtract(monto);
+        pagadoProveedores = pagadoProveedores == null ? monto : pagadoProveedores.add(monto);
     }
 
     public enum EstadoCaja {

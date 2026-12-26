@@ -2,7 +2,9 @@ package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
+import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.model.Compra;
+import com.agroveterinaria.gestion.model.PagoProveedor;
 import com.agroveterinaria.gestion.service.CompraService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,16 @@ public class CompraController {
     public ResponseEntity<String> registrarCompra(@Valid @RequestBody RegistrarCompraDTO dto) {
         Compra nuevaCompra = compraService.registrarCompra(dto);
         return ResponseEntity.ok("Compra registrada con éxito. ID: " + nuevaCompra.getId());
+    }
+
+    @GetMapping("/{id}/pagos")
+    public ResponseEntity<List<PagoProveedor>> listarPagos(@PathVariable Long id) {
+        return ResponseEntity.ok(compraService.listarPagos(id));
+    }
+
+    @PostMapping("/{id}/pagos")
+    public ResponseEntity<Compra> pagar(@PathVariable Long id, @Valid @RequestBody PagoCompraRequest dto) {
+        return ResponseEntity.ok(compraService.pagar(id, dto));
     }
 
     @GetMapping("/deudas")
