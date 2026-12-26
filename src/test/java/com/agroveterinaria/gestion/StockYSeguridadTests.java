@@ -298,6 +298,64 @@ class StockYSeguridadTests {
     }
 
     @Test
+    void devolverUnSoloProductoBajaElTotalYDevuelveSuDinero() throws Exception {
+        long vacuna = producto("UNIDAD", true), collar = producto("UNIDAD", false);
+        comprar(vacuna, "2", LocalDate.now().toString()).andExpect(status().isOk());
+        comprar(vacuna, "5", VENCE).andExpect(status().isOk());
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        BigDecimal digital = caja().getSaldoEsperadoDigital(), vendidoHoy = vendidoHoy();
+
+        String json = pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"montoTotal":40,"detalles":[%s,%s],"pagos":[{"monto":40,"metodoPago":"YAPE"}]}
+                """.formatted(item(vacuna, "3"), item(collar, "1"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.productos", hasSize(2))).andReturn().getResponse().getContentAsString();
+        long venta = ((Number) JsonPath.read(json, "$.id")).longValue();
+        long linea = ((Number) JsonPath.read(json, "$.productos[0].id")).longValue();
+        long lineaCollar = ((Number) JsonPath.read(json, "$.productos[1].id")).longValue();
+        assertEquals(List.of("0.00", "4.00"), stocks(vacuna));
+
+        devolver(venta, linea, "1", "0", vendedor).andExpect(status().isForbidden());
+        devolver(venta, linea, "4", "0", admin).andExpect(status().isBadRequest());
+        devolver(venta, linea, "0", "0", admin).andExpect(status().isBadRequest());
+        devolver(venta, linea, "1", "0", admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("PAGADO")).andExpect(jsonPath("$.total").value(30.0))
+                .andExpect(jsonPath("$.productos[0].cantidadDevuelta").value(1.0)).andExpect(jsonPath("$.productos[0].subtotal").value(20.0))
+                .andExpect(jsonPath("$.pagos[1].monto").value(-10.0)).andExpect(jsonPath("$.devoluciones", hasSize(1)));
+        devolver(venta, linea, "1", "0", admin).andExpect(status().isBadRequest()); // el mismo envío repetido
+        assertEquals(List.of("1.00", "4.00"), stocks(vacuna));
+        assertEquals(0, digital.add(new BigDecimal("30")).compareTo(caja().getSaldoEsperadoDigital()));
+        assertEquals(0, vendidoHoy.add(new BigDecimal("30")).compareTo(vendidoHoy()));
+
+        // Al devolver lo último, la venta queda anulada
+        devolver(venta, linea, "2", "1", admin).andExpect(jsonPath("$.estado").value("PAGADO"));
+        devolver(venta, lineaCollar, "1", "0", admin).andExpect(jsonPath("$.estado").value("ANULADO"));
+        assertEquals(List.of("2.00", "5.00"), stocks(vacuna));
+        assertStock(collar, "5");
+        assertEquals(0, digital.compareTo(caja().getSaldoEsperadoDigital()));
+        assertEquals(0, vendidoHoy.compareTo(vendidoHoy()));
+    }
+
+    @Test
+    void devolverDeUnaFiadaBajaPrimeroLaDeuda() throws Exception {
+        long collar = producto("UNIDAD", false);
+        ingresar(collar, "5", null).andExpect(status().isOk());
+        long cliente = cliente("100");
+        String json = fiar(cliente, collar, 4).andReturn().getResponse().getContentAsString();
+        long venta = ((Number) JsonPath.read(json, "$.id")).longValue(), linea = ((Number) JsonPath.read(json, "$.productos[0].id")).longValue();
+        BigDecimal digital = caja().getSaldoEsperadoDigital();
+        abonar(cliente, "25", "YAPE").andExpect(status().isOk()); // debe 15
+
+        devolver(venta, linea, "1", "0", admin).andExpect(jsonPath("$.estado").value("PENDIENTE_PAGO")).andExpect(jsonPath("$.pagos", hasSize(1)));
+        abonar(cliente, "5.01", "YAPE").andExpect(status().isBadRequest()); // ahora debe 5
+        devolver(venta, linea, "1", "1", admin).andExpect(jsonPath("$.estado").value("PAGADO")).andExpect(jsonPath("$.pagos[1].monto").value(-5.0));
+        assertEquals(0, digital.add(new BigDecimal("20")).compareTo(caja().getSaldoEsperadoDigital()));
+
+        anular(venta, admin).andExpect(status().isOk());
+        assertStock(collar, "5");
+        assertEquals(0, digital.compareTo(caja().getSaldoEsperadoDigital()));
+    }
+
+    @Test
     void unaVentaSinLoteAnotadoSoloSeAnulaSiNoHayDuda() throws Exception {
         long collar = producto("UNIDAD", false);
         ingresar(collar, "5", null).andExpect(status().isOk());
@@ -469,6 +527,11 @@ class StockYSeguridadTests {
 
     ResultActions anular(long venta, String token) throws Exception {
         return pedir(HttpMethod.POST, "/api/ventas/" + venta + "/anular", token, "{\"motivo\":\"Error\"}");
+    }
+
+    ResultActions devolver(long venta, long linea, String cantidad, String vista, String token) throws Exception {
+        return pedir(HttpMethod.POST, "/api/ventas/" + venta + "/devolver", token,
+                "{\"detalleId\":%d,\"cantidad\":%s,\"devueltaVista\":%s,\"motivo\":\"No le quedó\"}".formatted(linea, cantidad, vista));
     }
 
     BigDecimal vendidoHoy() throws Exception {

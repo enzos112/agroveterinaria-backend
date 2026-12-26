@@ -55,18 +55,23 @@ public class InventarioServiceImpl implements InventarioService {
     }
 
     @Override
-    public void devolver(DetalleVenta detalle) {
-        List<SalidaLote> salidas = salidaRepository.findByDetalleId(detalle.getId());
+    public void devolver(DetalleVenta detalle, BigDecimal cantidad) {
+        List<SalidaLote> salidas = salidaRepository.findByDetalleIdOrderById(detalle.getId());
+        BigDecimal pendiente = cantidad;
+        // Primero al lote que vence antes, para que sea lo próximo en venderse
         for (SalidaLote salida : salidas) {
-            sumar(salida.getLote(), salida.getCantidad());
+            BigDecimal vuelve = salida.getCantidad().min(pendiente);
+            sumar(salida.getLote(), vuelve);
+            salida.setCantidad(salida.getCantidad().subtract(vuelve));
+            pendiente = pendiente.subtract(vuelve);
         }
         if (salidas.isEmpty()) {
             // Las primeras ventas no anotaban el lote: solo hay certeza si el producto tuvo uno
             List<LoteProducto> lotes = loteRepository.findByVarianteId(detalle.getVariante().getId());
             if (lotes.size() != 1) {
-                throw new IllegalArgumentException("No se sabe de qué lote salió " + nombre(detalle.getVariante()) + ". No se anuló la venta.");
+                throw new IllegalArgumentException("No se sabe de qué lote salió " + nombre(detalle.getVariante()) + ". No se hizo la devolución.");
             }
-            sumar(lotes.getFirst(), detalle.getCantidad());
+            sumar(lotes.getFirst(), cantidad);
         }
         actualizarTotal(detalle.getVariante().getProducto());
     }

@@ -6,5 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface SalidaLoteRepository extends JpaRepository<SalidaLote, Long> {
-    List<SalidaLote> findByDetalleId(Long detalleId);
+    List<SalidaLote> findByDetalleIdOrderById(Long detalleId);
 }

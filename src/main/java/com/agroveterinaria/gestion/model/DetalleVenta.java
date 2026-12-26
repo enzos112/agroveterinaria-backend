@@ -3,6 +3,7 @@ package com.agroveterinaria.gestion.model;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.Data;
+import org.hibernate.annotations.ColumnDefault;
 import java.math.BigDecimal;
 
 @Data
@@ -34,6 +35,10 @@ public class DetalleVenta {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal cantidad;
 
+    @ColumnDefault("0")
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal cantidadDevuelta = BigDecimal.ZERO;
+
     @NotNull
     @PositiveOrZero
     @Column(nullable = false, precision = 10, scale = 2)
@@ -42,10 +47,15 @@ public class DetalleVenta {
     @NotNull
     @PositiveOrZero
     @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal subtotal;
+    private BigDecimal subtotal; // sin lo devuelto
 
     @Enumerated(EnumType.STRING)
     private TipoPrecio tipoPrecioAplicado; // PUBLICO, MAYORISTA, NEGOCIADO
+
+    /** Lo que el cliente todavía tiene. */
+    public BigDecimal restante() {
+        return cantidad.subtract(cantidadDevuelta);
+    }
 
     public enum TipoItem { PRODUCTO, SERVICIO }
     public enum TipoPrecio { PUBLICO, MAYORISTA, NEGOCIADO }

@@ -55,6 +55,9 @@ public class Venta {
     @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL)
     private List<PagoVenta> pagos;
 
+    @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL)
+    private List<Devolucion> devoluciones;
+
     public enum EstadoVenta {
         PAGADO, PENDIENTE_PAGO, ANULADO
     }

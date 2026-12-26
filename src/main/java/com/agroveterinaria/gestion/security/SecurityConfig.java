@@ -40,7 +40,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/productos/**").authenticated()
                         .requestMatchers("/api/productos/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/ventas/*/anular").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/ventas/*/anular", "/api/ventas/*/devolver").hasRole("ADMIN")
                         .requestMatchers("/api/compras/**").hasRole("ADMIN")
                         .requestMatchers("/api/variantes/**").hasRole("ADMIN")
                         .requestMatchers("/api/proveedores/**").hasAnyRole("ADMIN")

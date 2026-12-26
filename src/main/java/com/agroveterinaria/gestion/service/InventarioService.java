@@ -14,7 +14,7 @@ import java.time.LocalDate;
 public interface InventarioService {
     LoteProducto ingresar(VarianteProducto variante, BigDecimal cantidad, LocalDate fechaVencimiento, LocalDate fechaIngreso);
     void vender(DetalleVenta detalle);
-    void devolver(DetalleVenta detalle);
+    void devolver(DetalleVenta detalle, BigDecimal cantidad);
     BigDecimal precioMinimo(VarianteProducto variante);
     Producto abrirUnidad(Long varianteId);
     Producto agregarLote(AgregarStockLoteDTO dto);

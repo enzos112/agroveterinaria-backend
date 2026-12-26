@@ -18,8 +18,8 @@ public class PagoVenta {
     @JoinColumn(name = "venta_id", nullable = false)
     private Venta venta;
 
+    /** Negativo si es dinero que se devolvió. */
     @NotNull
-    @Positive
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal monto;
 

@@ -5,7 +5,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 
-/** De qué lote salió cada producto vendido: al anular, vuelve al mismo lote y conserva su vencimiento. */
+/** De qué lote salió lo que el cliente todavía tiene: al devolver, vuelve al mismo lote y conserva su vencimiento. */
 @Data
 @Entity
 @Table(name = "salidas_lote")

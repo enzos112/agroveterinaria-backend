@@ -1,9 +1,11 @@
 package com.agroveterinaria.gestion.service.impl;
 
 import com.agroveterinaria.gestion.dto.request.DetalleVentaRequest;
+import com.agroveterinaria.gestion.dto.request.DevolverProductoDTO;
 import com.agroveterinaria.gestion.dto.request.PagoVentaRequest;
 import com.agroveterinaria.gestion.dto.request.RegistrarVentaDTO;
 import com.agroveterinaria.gestion.dto.response.DetalleVentaResponseDTO;
+import com.agroveterinaria.gestion.dto.response.DevolucionResponseDTO;
 import com.agroveterinaria.gestion.dto.response.PagoVentaResponseDTO;
 import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
 import com.agroveterinaria.gestion.model.*;
@@ -22,6 +24,10 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -41,10 +47,7 @@ public class VentaServiceImpl implements VentaService {
     @Transactional
     public VentaResponseDTO registrarVenta(RegistrarVentaDTO dto) {
 
-        String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario vendedor = usuarioRepository.findByNombreUsuario(username)
-                .orElseThrow(() -> new RuntimeException("Usuario vendedor no encontrado"));
-
+        Usuario vendedor = usuarioActual();
         ArqueoCaja cajaAbierta = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
                 .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para vender."));
 
@@ -71,6 +74,7 @@ public class VentaServiceImpl implements VentaService {
 
         Venta ventaGuardada = ventaRepository.save(venta);
 
+        List<DetalleVenta> detalles = new ArrayList<>();
         for (DetalleVentaRequest item : dto.getDetalles()) {
             DetalleVenta detalle = new DetalleVenta();
             detalle.setVenta(ventaGuardada);
@@ -100,25 +104,21 @@ public class VentaServiceImpl implements VentaService {
                 detalle.setServicio(servicio);
                 detalleVentaRepository.save(detalle);
             }
+            detalles.add(detalle);
         }
 
+        List<PagoVenta> pagos = new ArrayList<>();
         for (PagoVentaRequest p : dto.getPagos()) {
-            PagoVenta pago = new PagoVenta();
-            pago.setVenta(ventaGuardada);
-            pago.setMonto(p.getMonto());
-            pago.setMetodoPago(p.getMetodoPago());
-            pago.setFechaPago(LocalDateTime.now());
-            pagoVentaRepository.save(pago);
-
+            pagos.add(pagoVentaRepository.save(pago(ventaGuardada, p.getMetodoPago(), p.getMonto())));
             cajaAbierta.cobrar(p.getMetodoPago(), p.getMonto());
         }
 
         arqueoCajaRepository.save(cajaAbierta);
 
-        VentaResponseDTO response = new VentaResponseDTO();
-        response.setId(ventaGuardada.getId());
-        response.setTotal(ventaGuardada.getTotalVenta());
-        return response;
+        ventaGuardada.setDetalles(detalles);
+        ventaGuardada.setPagos(pagos);
+        ventaGuardada.setDevoluciones(new ArrayList<>());
+        return mapToDTO(ventaGuardada);
     }
 
     @Override
@@ -133,39 +133,110 @@ public class VentaServiceImpl implements VentaService {
     @Override
     @Transactional
     public VentaResponseDTO anular(Long id, String motivo) {
+        Venta venta = buscarVigente(id);
+        for (DetalleVenta detalle : venta.getDetalles()) {
+            if (detalle.getVariante() != null) inventarioService.devolver(detalle, detalle.restante());
+        }
+        devolverDinero(venta, venta.getTotalVenta());
+
+        venta.setAnuladaPor(usuarioActual());
+        venta.setFechaAnulacion(LocalDateTime.now());
+        venta.setMotivoAnulacion(motivo.trim());
+        venta.setEstado(Venta.EstadoVenta.ANULADO);
+        return mapToDTO(venta);
+    }
+
+    /** Baja el total de la venta en lo que valía lo devuelto. Si ya no queda nada, la venta se anula. */
+    @Override
+    @Transactional
+    public VentaResponseDTO devolver(Long id, DevolverProductoDTO dto) {
+        Venta venta = buscarVigente(id);
+        DetalleVenta detalle = venta.getDetalles().stream().filter(d -> d.getId().equals(dto.getDetalleId())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Ese producto no es de esta venta."));
+        if (detalle.getCantidadDevuelta().compareTo(dto.getDevueltaVista()) != 0) {
+            throw new IllegalArgumentException("Ya se registró otra devolución de este producto. Vuelve a abrir la venta para revisarla.");
+        }
+        if (dto.getCantidad().compareTo(detalle.restante()) > 0) {
+            throw new IllegalArgumentException("Solo quedan " + detalle.restante().stripTrailingZeros().toPlainString() + " por devolver.");
+        }
+        BigDecimal quedan = venta.getDetalles().stream().map(DetalleVenta::restante).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (quedan.compareTo(dto.getCantidad()) == 0) return anular(id, dto.getMotivo());
+
+        if (detalle.getVariante() != null) inventarioService.devolver(detalle, dto.getCantidad());
+        detalle.setCantidadDevuelta(detalle.getCantidadDevuelta().add(dto.getCantidad()));
+        // Se recalcula lo que queda, para que varias devoluciones no acumulen redondeos
+        BigDecimal subtotal = detalle.restante().multiply(detalle.getPrecioUnitarioVenta()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal monto = detalle.getSubtotal().subtract(subtotal);
+        detalle.setSubtotal(subtotal);
+
+        devolverDinero(venta, monto).forEach((metodo, parte) -> venta.getPagos().add(pago(venta, metodo, parte.negate())));
+        venta.setTotalVenta(venta.getTotalVenta().subtract(monto));
+        if (pagado(venta).compareTo(venta.getTotalVenta()) == 0) venta.setEstado(Venta.EstadoVenta.PAGADO);
+
+        Devolucion devolucion = new Devolucion();
+        devolucion.setVenta(venta);
+        devolucion.setDetalle(detalle);
+        devolucion.setCantidad(dto.getCantidad());
+        devolucion.setMonto(monto);
+        devolucion.setMotivo(dto.getMotivo().trim());
+        devolucion.setFecha(LocalDateTime.now());
+        devolucion.setUsuario(usuarioActual());
+        venta.getDevoluciones().add(devolucion);
+        return mapToDTO(venta);
+    }
+
+    /** Primero baja lo que falta cobrar; el resto sale de la caja por donde entró. Devuelve cuánto salió por cada medio. */
+    private Map<PagoVenta.MetodoPago, BigDecimal> devolverDinero(Venta venta, BigDecimal monto) {
+        BigDecimal deuda = venta.getTotalVenta().subtract(pagado(venta)).min(monto);
+        if (deuda.signum() > 0) {
+            Cliente cliente = venta.getCliente();
+            cliente.setDeudaActual(cliente.getDeudaActual().subtract(deuda));
+        }
+
+        Map<PagoVenta.MetodoPago, BigDecimal> salidas = new EnumMap<>(PagoVenta.MetodoPago.class);
+        BigDecimal resto = monto.subtract(deuda);
+        if (resto.signum() == 0) return salidas;
+
+        ArqueoCaja caja = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
+                .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para devolver el dinero."));
+        Map<PagoVenta.MetodoPago, BigDecimal> entradas = new EnumMap<>(PagoVenta.MetodoPago.class);
+        venta.getPagos().forEach(p -> entradas.merge(p.getMetodoPago(), p.getMonto(), BigDecimal::add));
+        for (var entrada : entradas.entrySet()) {
+            BigDecimal parte = entrada.getValue().min(resto);
+            if (parte.signum() == 0) continue;
+            caja.devolver(entrada.getKey(), parte);
+            salidas.put(entrada.getKey(), parte);
+            resto = resto.subtract(parte);
+        }
+        return salidas;
+    }
+
+    private static BigDecimal pagado(Venta venta) {
+        return venta.getPagos().stream().map(PagoVenta::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static PagoVenta pago(Venta venta, PagoVenta.MetodoPago metodo, BigDecimal monto) {
+        PagoVenta pago = new PagoVenta();
+        pago.setVenta(venta);
+        pago.setMonto(monto);
+        pago.setMetodoPago(metodo);
+        pago.setFechaPago(LocalDateTime.now());
+        return pago;
+    }
+
+    private Venta buscarVigente(Long id) {
         Venta venta = ventaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Esa venta no existe."));
         if (venta.getEstado() == Venta.EstadoVenta.ANULADO) {
             throw new IllegalArgumentException("Esta venta ya estaba anulada.");
         }
+        return venta;
+    }
 
-        for (DetalleVenta detalle : venta.getDetalles()) {
-            if (detalle.getVariante() != null) inventarioService.devolver(detalle);
-        }
-
-        BigDecimal pagado = BigDecimal.ZERO;
-        if (!venta.getPagos().isEmpty()) {
-            ArqueoCaja caja = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
-                    .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para devolver el dinero."));
-            for (PagoVenta pago : venta.getPagos()) {
-                caja.devolver(pago.getMetodoPago(), pago.getMonto());
-                pagado = pagado.add(pago.getMonto());
-            }
-        }
-
-        BigDecimal fiado = venta.getTotalVenta().subtract(pagado);
-        if (fiado.signum() > 0) {
-            Cliente cliente = venta.getCliente();
-            cliente.setDeudaActual(cliente.getDeudaActual().subtract(fiado));
-        }
-
+    private Usuario usuarioActual() {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        venta.setAnuladaPor(usuarioRepository.findByNombreUsuario(username)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado")));
-        venta.setFechaAnulacion(LocalDateTime.now());
-        venta.setMotivoAnulacion(motivo.trim());
-        venta.setEstado(Venta.EstadoVenta.ANULADO);
-        return mapToDTO(venta);
+        return usuarioRepository.findByNombreUsuario(username)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
     }
 
     private VentaResponseDTO mapToDTO(Venta venta) {
@@ -180,6 +251,8 @@ public class VentaServiceImpl implements VentaService {
         dto.setProductos(venta.getDetalles().stream().map(this::mapDetalle).toList());
         dto.setPagos(venta.getPagos().stream()
                 .map(p -> new PagoVentaResponseDTO(p.getFechaPago(), p.getMetodoPago(), p.getMonto())).toList());
+        dto.setDevoluciones(venta.getDevoluciones().stream().map(d -> new DevolucionResponseDTO(d.getFecha(), nombre(d.getDetalle()),
+                d.getCantidad(), d.getMonto(), d.getMotivo(), d.getUsuario().getNombreCompleto())).toList());
         if (venta.getAnuladaPor() != null) dto.setAnuladaPor(venta.getAnuladaPor().getNombreCompleto());
         dto.setFechaAnulacion(venta.getFechaAnulacion());
         dto.setMotivoAnulacion(venta.getMotivoAnulacion());
@@ -187,15 +260,22 @@ public class VentaServiceImpl implements VentaService {
     }
 
     private DetalleVentaResponseDTO mapDetalle(DetalleVenta detalle) {
-        VarianteProducto variante = detalle.getVariante();
         DetalleVentaResponseDTO dto = new DetalleVentaResponseDTO();
-        dto.setNombreItem(variante != null
-                ? variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")"
-                : detalle.getServicio().getNombre());
+        dto.setId(detalle.getId());
+        dto.setNombreItem(nombre(detalle));
+        if (detalle.getVariante() != null) dto.setUnidad(detalle.getVariante().getUnidadMedida());
         dto.setCantidad(detalle.getCantidad());
+        dto.setCantidadDevuelta(detalle.getCantidadDevuelta());
         dto.setPrecioUnitario(detalle.getPrecioUnitarioVenta());
         dto.setSubtotal(detalle.getSubtotal());
         return dto;
+    }
+
+    private static String nombre(DetalleVenta detalle) {
+        VarianteProducto variante = detalle.getVariante();
+        return variante != null
+                ? variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")"
+                : detalle.getServicio().getNombre();
     }
 
     /** Sin esto se podría vender bajo el costo mandando un total menor o un descuento. */

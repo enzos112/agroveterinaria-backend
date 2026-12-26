@@ -1,6 +1,7 @@
 package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.dto.request.AnularVentaDTO;
+import com.agroveterinaria.gestion.dto.request.DevolverProductoDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -37,5 +38,10 @@ public class VentaController {
     @PostMapping("/{id}/anular")
     public ResponseEntity<VentaResponseDTO> anular(@PathVariable Long id, @Valid @RequestBody AnularVentaDTO dto) {
         return ResponseEntity.ok(ventaService.anular(id, dto.getMotivo()));
+    }
+
+    @PostMapping("/{id}/devolver")
+    public ResponseEntity<VentaResponseDTO> devolver(@PathVariable Long id, @Valid @RequestBody DevolverProductoDTO dto) {
+        return ResponseEntity.ok(ventaService.devolver(id, dto));
     }
 }

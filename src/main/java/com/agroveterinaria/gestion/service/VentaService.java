@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.service;
 
+import com.agroveterinaria.gestion.dto.request.DevolverProductoDTO;
 import com.agroveterinaria.gestion.dto.request.RegistrarVentaDTO;
 import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
 import org.springframework.data.domain.Page;
@@ -11,4 +12,5 @@ public interface VentaService {
     VentaResponseDTO registrarVenta(RegistrarVentaDTO dto);
     Page<VentaResponseDTO> listar(LocalDate fecha, Pageable pageable);
     VentaResponseDTO anular(Long id, String motivo);
+    VentaResponseDTO devolver(Long id, DevolverProductoDTO dto);
 }
