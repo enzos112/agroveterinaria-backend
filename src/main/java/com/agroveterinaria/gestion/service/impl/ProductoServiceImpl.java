@@ -4,6 +4,7 @@ import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CrearProductoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearVarianteDTO;
+import com.agroveterinaria.gestion.dto.request.VenderSueltoDTO;
 import com.agroveterinaria.gestion.dto.response.LoteResponseDTO;
 import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
 import com.agroveterinaria.gestion.dto.response.VarianteResponseDTO;
@@ -18,8 +19,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -70,6 +73,16 @@ public class ProductoServiceImpl implements ProductoService {
         Producto guardado = productoRepository.save(producto);
 
         crearVariantePorDefecto(guardado);
+        if (dto.getEnvase() != null) {
+            VarianteProducto envase = new VarianteProducto();
+            envase.setProducto(guardado);
+            envase.setNombreVariante(dto.getEnvase().getNombre().trim().toUpperCase());
+            envase.setUnidadMedida(VarianteProducto.UnidadMedida.UNIDAD);
+            envase.setFactorConversion(dto.getEnvase().getContenido());
+            envase.setPrecioVentaPublico(dto.getEnvase().getPrecioVenta());
+            envase.setSePuedeAbrir(true);
+            guardarSinPerder(envase);
+        }
 
         return mapToDTO(guardado);
     }
@@ -104,8 +117,17 @@ public class ProductoServiceImpl implements ProductoService {
         if (!producto.getUnidadMedida().getId().equals(dto.getUnidadMedidaId())) {
             UnidadMedida u = unidadMedidaRepository.findById(dto.getUnidadMedidaId())
                     .orElseThrow(() -> new RuntimeException("Unidad no encontrada"));
+            // Solo cambia el nombre de la unidad; las cantidades quedan igual
+            suelta(producto).ifPresent(v -> {
+                if (v.getNombreVariante().equals(producto.getUnidadMedida().getNombre())) v.setNombreVariante(u.getNombre());
+                v.setUnidadMedida(medidaDe(u));
+            });
             producto.setUnidadMedida(u);
         }
+        suelta(producto).ifPresent(v -> {
+            v.setPrecioVentaPublico(dto.getPrecioVenta());
+            guardarSinPerder(v);
+        });
 
         if (dto.getProveedorId() != null) {
             Proveedor p = proveedorRepository.findById(dto.getProveedorId())
@@ -127,20 +149,96 @@ public class ProductoServiceImpl implements ProductoService {
 
         VarianteProducto variante = new VarianteProducto();
         variante.setProducto(producto);
-        variante.setNombreVariante(dto.getNombreVariante());
-        variante.setUnidadMedida(dto.getUnidadMedida());
+        variante.setUnidadMedida(VarianteProducto.UnidadMedida.UNIDAD);
+        llenarEnvase(variante, dto);
+        copiar(dto, variante);
+        guardarSinPerder(variante);
+        return mapToDTO(producto);
+    }
 
+    @Override
+    @Transactional
+    public ProductoResponseDTO actualizarVariante(Long id, CrearVarianteDTO dto) {
+        VarianteProducto variante = varianteRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Presentación no encontrada"));
+        Producto producto = variante.getProducto();
+        copiar(dto, variante);
+        if (esSuelta(variante)) {
+            producto.setPrecioVenta(dto.getPrecioVentaPublico());
+        } else {
+            llenarEnvase(variante, dto);
+        }
+        guardarSinPerder(variante);
+        inventarioService.actualizarTotal(producto);
+        return mapToDTO(producto);
+    }
+
+    /** Lo que hasta hoy se vendía solo entero pasa a ser el envase, y se agrega lo que trae dentro como nueva unidad base. */
+    @Override
+    @Transactional
+    public ProductoResponseDTO venderSuelto(Long id, VenderSueltoDTO dto) {
+        Producto producto = productoRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
+        List<VarianteProducto> variantes = varianteRepository.findByProductoId(id);
+        if (variantes.size() != 1 || !esSuelta(variantes.getFirst())) {
+            throw new IllegalArgumentException("Este producto ya tiene varias presentaciones. Corrige las que tiene.");
+        }
+        UnidadMedida unidad = unidadMedidaRepository.findById(dto.getUnidadMedidaId())
+                .orElseThrow(() -> new RuntimeException("Unidad no encontrada"));
+        if (unidad.getId().equals(producto.getUnidadMedida().getId())) {
+            throw new IllegalArgumentException("Lo que trae dentro debe ser distinto de " + unidad.getNombre() + ".");
+        }
+
+        VarianteProducto envase = variantes.getFirst();
+        envase.setFactorConversion(dto.getContenido());
+        envase.setUnidadMedida(VarianteProducto.UnidadMedida.UNIDAD);
+        envase.setSePuedeAbrir(true);
+
+        producto.setUnidadMedida(unidad);
+        producto.setPrecioCompra(producto.getPrecioCompra().divide(dto.getContenido(), 2, RoundingMode.HALF_UP).max(new BigDecimal("0.01")));
+        producto.setPrecioVenta(dto.getPrecioVenta());
+        producto.setStockMinimo(dto.getContenido().multiply(BigDecimal.valueOf(producto.getStockMinimo())).intValue());
+        crearVariantePorDefecto(producto);
+        guardarSinPerder(envase);
+        inventarioService.actualizarTotal(producto);
+        return mapToDTO(producto);
+    }
+
+    private static void copiar(CrearVarianteDTO dto, VarianteProducto variante) {
+        variante.setNombreVariante(dto.getNombreVariante().trim());
         variante.setPrecioVentaPublico(dto.getPrecioVentaPublico());
         variante.setPrecioVentaMayorista(dto.getPrecioVentaMayorista());
         variante.setStockMinimoAlerta(dto.getStockMinimoAlerta());
-        variante.setSePuedeAbrir(dto.isSePuedeAbrir());
+    }
 
-        if (dto.getFactorConversion() != null) {
-            variante.setFactorConversion(dto.getFactorConversion());
+    private static void llenarEnvase(VarianteProducto variante, CrearVarianteDTO dto) {
+        if (dto.getFactorConversion().compareTo(BigDecimal.ONE) <= 0) {
+            throw new IllegalArgumentException("Un saco o caja debe traer más de 1 "
+                    + variante.getProducto().getUnidadMedida().getNombre() + ".");
         }
+        variante.setFactorConversion(dto.getFactorConversion());
+        variante.setSePuedeAbrir(dto.isSePuedeAbrir());
+    }
 
+    private static boolean esSuelta(VarianteProducto variante) {
+        return variante.getFactorConversion().compareTo(BigDecimal.ONE) == 0;
+    }
+
+    /** La presentación que se cuenta de una en una en la unidad base. */
+    private Optional<VarianteProducto> suelta(Producto producto) {
+        return varianteRepository.findByProductoId(producto.getId()).stream().filter(ProductoServiceImpl::esSuelta).findFirst();
+    }
+
+    /** Un precio por debajo del costo casi siempre es una presentación mal armada, y además no se podría vender. */
+    private void guardarSinPerder(VarianteProducto variante) {
         varianteRepository.save(variante);
-        return mapToDTO(producto);
+        BigDecimal costo = inventarioService.precioMinimo(variante);
+        if (variante.getPrecioVentaPublico().compareTo(costo) >= 0) return;
+        Producto producto = variante.getProducto();
+        String detalle = esSuelta(variante) ? "" : ", porque trae " + variante.getFactorConversion().stripTrailingZeros().toPlainString()
+                + " " + producto.getUnidadMedida().getNombre() + " de S/ " + producto.getPrecioCompra() + " cada uno";
+        throw new IllegalArgumentException(variante.getNombreVariante() + " cuesta S/ " + costo + detalle
+                + ". No se puede vender a S/ " + variante.getPrecioVentaPublico() + ".");
     }
 
     @Override
@@ -204,7 +302,7 @@ public class ProductoServiceImpl implements ProductoService {
 
         variante.setSePuedeAbrir(false);
 
-        varianteRepository.save(variante);
+        guardarSinPerder(variante);
     }
 
     /** De la medida depende que se pueda vender por fracciones: «KILOGRAMO» tiene que contar como KG. */
@@ -225,6 +323,7 @@ public class ProductoServiceImpl implements ProductoService {
         ProductoResponseDTO dto = new ProductoResponseDTO();
         dto.setId(entidad.getId());
         dto.setNombre(entidad.getNombre());
+        dto.setDescripcion(entidad.getDescripcion());
         dto.setCategoria(entidad.getCategoria().getNombre());
 
         if (entidad.getMarca() != null) {
@@ -268,6 +367,10 @@ public class ProductoServiceImpl implements ProductoService {
         dto.setId(v.getId());
         String marca = v.getProducto().getMarca() != null ? " - " + v.getProducto().getMarca().getNombre() : "";
         dto.setNombreCompleto(v.getProducto().getNombre() + marca + " (" + v.getNombreVariante() + ")");
+        dto.setNombre(v.getNombreVariante());
+        dto.setFactorConversion(v.getFactorConversion());
+        dto.setStockMinimoAlerta(v.getStockMinimoAlerta());
+        dto.setPrecioMayorista(v.getPrecioVentaMayorista());
         dto.setPrecioVenta(v.getPrecioVentaPublico());
         dto.setPrecioMinimo(inventarioService.precioMinimo(v));
         dto.setUnidad(v.getUnidadMedida());

@@ -4,6 +4,7 @@ import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CrearProductoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearVarianteDTO;
+import com.agroveterinaria.gestion.dto.request.VenderSueltoDTO;
 import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,8 @@ public interface ProductoService {
     ProductoResponseDTO actualizarProducto(Long id, CrearProductoDTO dto);
 
     ProductoResponseDTO agregarVariante(CrearVarianteDTO dto);
+    ProductoResponseDTO actualizarVariante(Long id, CrearVarianteDTO dto);
+    ProductoResponseDTO venderSuelto(Long id, VenderSueltoDTO dto);
 
     List<ProductoResponseDTO> listarTodos();
 

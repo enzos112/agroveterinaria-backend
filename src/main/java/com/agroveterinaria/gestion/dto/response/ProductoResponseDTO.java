@@ -9,6 +9,7 @@ import java.util.List;
 public class ProductoResponseDTO {
     private Long id;
     private String nombre;
+    private String descripcion;
     private String categoria;
     private String marca;
     private boolean tieneVencimiento;

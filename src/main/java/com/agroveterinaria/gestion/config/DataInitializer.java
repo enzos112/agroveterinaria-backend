@@ -33,7 +33,6 @@ public class DataInitializer implements CommandLineRunner {
             System.out.println(" USUARIO ADMIN CREADO (VERSIÓN ESPAÑOL)");
             System.out.println(" User: admin");
             System.out.println(" Pass: clave-de-prueba");
-            System.out.println(" Hash generado: " + admin.getContrasena());
             System.out.println("---------------------------------------------");
         }
     }

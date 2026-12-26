@@ -173,7 +173,8 @@ public class InventarioServiceImpl implements InventarioService {
     }
 
     /** Se vuelve a sumar en vez de restar, para que el total nunca se aleje de los lotes. */
-    private void actualizarTotal(Producto producto) {
+    @Override
+    public void actualizarTotal(Producto producto) {
         producto.setStock(loteRepository.sumarEnUnidadBase(producto.getId()).setScale(3, RoundingMode.HALF_UP));
         productoRepository.save(producto);
     }

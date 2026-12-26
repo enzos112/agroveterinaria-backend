@@ -37,7 +37,8 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login").permitAll()
-                        .requestMatchers("/api/auth/**").hasRole("ADMIN")
+                        .requestMatchers("/api/usuarios/mi-contrasena").authenticated()
+                        .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/productos/**").authenticated()
                         .requestMatchers("/api/productos/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/ventas/*/anular", "/api/ventas/*/devolver").hasRole("ADMIN")

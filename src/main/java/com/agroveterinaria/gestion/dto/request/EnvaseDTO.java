@@ -1,0 +1,23 @@
+package com.agroveterinaria.gestion.dto.request;
+
+import jakarta.validation.constraints.*;
+import lombok.Data;
+
+import java.math.BigDecimal;
+
+/** El saco o la caja en que llega un producto que también se vende suelto. */
+@Data
+public class EnvaseDTO {
+
+    @NotBlank(message = "Falta el nombre del saco o la caja")
+    @Size(max = 100)
+    private String nombre;
+
+    @NotNull
+    @DecimalMin(value = "1", inclusive = false, message = "Debe traer más de 1")
+    private BigDecimal contenido;
+
+    @NotNull
+    @DecimalMin(value = "0.10", message = "El precio de venta debe ser desde 0.10")
+    private BigDecimal precioVenta;
+}

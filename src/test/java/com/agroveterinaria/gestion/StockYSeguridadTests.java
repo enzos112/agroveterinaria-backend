@@ -197,6 +197,61 @@ class StockYSeguridadTests {
         comprar(producto("UNIDAD", false), "-5", null).andExpect(status().isBadRequest());
     }
 
+    // ---------- presentaciones ----------
+
+    @Test
+    void unSacoQueTambienSeVendePorKiloSeCreaCompleto() throws Exception {
+        long kilo = producto("KILOGRAMO", false);
+        Producto modelo = variantes.findById(kilo).orElseThrow().getProducto();
+        String datos = """
+                {"nombre":"%s","tieneVencimiento":false,"categoriaId":%d,"marcaId":%d,"unidadMedidaId":%d,"precioCompra":2.40,"precioVenta":%s,
+                 "envase":{"nombre":"saco","contenido":%s,"precioVenta":%s}}""";
+        Object[] ids = {unico(), modelo.getCategoria().getId(), modelo.getMarca().getId(), modelo.getUnidadMedida().getId()};
+        pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "2.39", "50", "125")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "3.20", "50", "119")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "3.20", "1", "125")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "3.20", "50", "125")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.presentaciones", hasSize(2)))
+                .andExpect(jsonPath("$.presentaciones[1].nombre").value("SACO")).andExpect(jsonPath("$.presentaciones[1].sePuedeAbrir").value(true))
+                .andExpect(jsonPath("$.presentaciones[1].factorConversion").value(50)).andExpect(jsonPath("$.presentaciones[1].precioMinimo").value(120.0));
+        assertTrue(productos.findAll().stream().filter(p -> p.getNombre().equals(ids[0])).count() == 1);
+    }
+
+    @Test
+    void elErrorDeEngordeCuyYaNoSePuedeRepetir() throws Exception {
+        long saco = producto("SACO", false); // cuesta 5
+        long id = variantes.findById(saco).orElseThrow().getProducto().getId();
+        pedir(HttpMethod.POST, "/api/productos/variantes", admin, """
+                {"productoId":%d,"nombreVariante":"50 KG","precioVentaPublico":3.20,"factorConversion":50,"stockMinimoAlerta":1}""".formatted(id))
+                .andExpect(status().isBadRequest()).andExpect(content().string(containsString("trae 50 SACO de S/ 5.00")));
+        assertEquals(1, variantes.findByProductoId(id).size());
+    }
+
+    @Test
+    void unProductoEnteroPuedePasarAVenderseSuelto() throws Exception {
+        long saco = producto("SACO", false); // cuesta 5, se vende a 10
+        comprar(saco, "4", null).andExpect(status().isOk());
+        long id = variantes.findById(saco).orElseThrow().getProducto().getId();
+        producto("KILOGRAMO", false);
+        long kilos = unidades.findAll().stream().filter(u -> u.getNombre().equals("KILOGRAMO")).findFirst().orElseThrow().getId();
+        String datos = "{\"unidadMedidaId\":%d,\"contenido\":50,\"precioVenta\":%s}";
+        pedir(HttpMethod.POST, "/api/productos/" + id + "/suelto", vendedor, datos.formatted(kilos, "0.20")).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/productos/" + id + "/suelto", admin, datos.formatted(kilos, "0.20")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.stock").value(200.0)).andExpect(jsonPath("$.precioCompra").value(0.1))
+                .andExpect(jsonPath("$.unidadMedida").value("KILOGRAMO"));
+        pedir(HttpMethod.POST, "/api/productos/" + id + "/suelto", admin, datos.formatted(kilos, "0.20")).andExpect(status().isBadRequest());
+
+        pedir(HttpMethod.POST, "/api/productos/abrir/" + saco, admin, null).andExpect(status().isOk());
+        assertStock(saco, "3");
+        verificarTotal(saco, "200");
+
+        // Corregir cuánto trae vuelve a contar el stock: 3 × 40 más los 50 ya abiertos
+        pedir(HttpMethod.PUT, "/api/productos/variantes/" + saco, admin, """
+                {"productoId":%d,"nombreVariante":"SACO","precioVentaPublico":11,"factorConversion":40,"sePuedeAbrir":true,"stockMinimoAlerta":1}""".formatted(id))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.presentaciones[0].precioVenta").value(11));
+        verificarTotal(saco, "170");
+    }
+
     // ---------- precio y fiado ----------
 
     @Test
@@ -385,12 +440,53 @@ class StockYSeguridadTests {
 
     @Test
     void soloElAdministradorRegistraUsuarios() throws Exception {
-        String nuevo = """
-                {"nombreUsuario":"%s","contrasena":"x","nombreCompleto":"Nuevo","rol":"ADMIN"}""".formatted(unico());
-        pedir(HttpMethod.POST, "/api/auth/register", null, nuevo).andExpect(status().isForbidden());
-        pedir(HttpMethod.POST, "/api/auth/register", vendedor, nuevo).andExpect(status().isForbidden());
-        pedir(HttpMethod.POST, "/api/auth/register", admin, nuevo).andExpect(status().isOk())
+        String datos = "{\"nombreUsuario\":\"%s\",\"contrasena\":\"%s\",\"nombreCompleto\":\"Nuevo\",\"rol\":\"VENDEDOR\"}";
+        String usuario = unico(), nuevo = datos.formatted(usuario, "clave-123");
+        pedir(HttpMethod.POST, "/api/usuarios", null, nuevo).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/usuarios", vendedor, nuevo).andExpect(status().isForbidden());
+        pedir(HttpMethod.GET, "/api/usuarios", vendedor, null).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/usuarios", admin, datos.formatted(usuario, "corta")).andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, "/api/usuarios", admin, nuevo).andExpect(status().isOk())
                 .andExpect(content().string(not(containsString("contrasena"))));
+        pedir(HttpMethod.POST, "/api/usuarios", admin, nuevo).andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("Ya existe")));
+        entrar(usuario, "clave-123");
+    }
+
+    @Test
+    void desactivarCortaLaSesionYNadieSeDesactivaSolo() throws Exception {
+        String usuario = unico();
+        String json = pedir(HttpMethod.POST, "/api/usuarios", admin, "{\"nombreUsuario\":\"%s\",\"contrasena\":\"clave-123\",\"nombreCompleto\":\"Ana\",\"rol\":\"VENDEDOR\"}".formatted(usuario))
+                .andReturn().getResponse().getContentAsString();
+        String ruta = "/api/usuarios/" + JsonPath.read(json, "$.id"), datos = "{\"nombreCompleto\":\"Ana\",\"rol\":\"%s\",\"activo\":%s}";
+        String sesion = entrar(usuario, "clave-123");
+        pedir(HttpMethod.GET, "/api/productos", sesion, null).andExpect(status().isOk());
+
+        pedir(HttpMethod.PUT, ruta, admin, datos.formatted("VENDEDOR", false)).andExpect(status().isOk());
+        pedir(HttpMethod.GET, "/api/productos", sesion, null).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/auth/login", null, "{\"nombreUsuario\":\"%s\",\"contrasena\":\"clave-123\"}".formatted(usuario))
+                .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("desactivado")));
+
+        long yo = usuarios.findByNombreUsuario("admin").orElseThrow().getId();
+        pedir(HttpMethod.PUT, "/api/usuarios/" + yo, admin, datos.formatted("ADMIN", false)).andExpect(status().isBadRequest());
+        pedir(HttpMethod.PUT, "/api/usuarios/" + yo, admin, datos.formatted("VENDEDOR", true)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cambiarContrasena() throws Exception {
+        String usuario = unico();
+        String json = pedir(HttpMethod.POST, "/api/usuarios", admin, "{\"nombreUsuario\":\"%s\",\"contrasena\":\"clave-123\",\"nombreCompleto\":\"Ana\",\"rol\":\"VENDEDOR\"}".formatted(usuario))
+                .andReturn().getResponse().getContentAsString();
+        String ruta = "/api/usuarios/" + JsonPath.read(json, "$.id") + "/contrasena", sesion = entrar(usuario, "clave-123");
+        pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", sesion, "{\"actual\":\"otra-cosa\",\"nueva\":\"nueva-123\"}").andExpect(status().isBadRequest());
+        pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", null, "{\"actual\":\"clave-123\",\"nueva\":\"nueva-123\"}").andExpect(status().isForbidden());
+        pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", sesion, "{\"actual\":\"clave-123\",\"nueva\":\"nueva-123\"}").andExpect(status().isNoContent());
+        entrar(usuario, "nueva-123");
+        pedir(HttpMethod.POST, "/api/auth/login", null, "{\"nombreUsuario\":\"%s\",\"contrasena\":\"clave-123\"}".formatted(usuario)).andExpect(status().isUnauthorized());
+
+        pedir(HttpMethod.PUT, ruta, sesion, "{\"nueva\":\"robada-123\"}").andExpect(status().isForbidden());
+        pedir(HttpMethod.PUT, ruta, admin, "{\"nueva\":\"puesta-123\"}").andExpect(status().isNoContent());
+        entrar(usuario, "puesta-123");
     }
 
     @Test
@@ -473,7 +569,7 @@ class StockYSeguridadTests {
     long presentacion(long base, String factor, boolean seAbre) throws Exception {
         long productoId = variantes.findById(base).orElseThrow().getProducto().getId();
         String json = pedir(HttpMethod.POST, "/api/productos/variantes", admin, """
-                {"productoId":%d,"nombreVariante":"SACO","unidadMedida":"UNIDAD","precioVentaPublico":200,"factorConversion":%s,"sePuedeAbrir":%s,"stockMinimoAlerta":1}
+                {"productoId":%d,"nombreVariante":"SACO","precioVentaPublico":400,"factorConversion":%s,"sePuedeAbrir":%s,"stockMinimoAlerta":1}
                 """.formatted(productoId, factor, seAbre))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(json, "$.presentaciones[1].id")).longValue();

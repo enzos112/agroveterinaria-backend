@@ -16,6 +16,7 @@ public interface InventarioService {
     void vender(DetalleVenta detalle);
     void devolver(DetalleVenta detalle, BigDecimal cantidad);
     BigDecimal precioMinimo(VarianteProducto variante);
+    void actualizarTotal(Producto producto);
     Producto abrirUnidad(Long varianteId);
     Producto agregarLote(AgregarStockLoteDTO dto);
     Producto corregirLote(Long loteId, CorregirLoteDTO dto);

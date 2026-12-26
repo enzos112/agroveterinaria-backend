@@ -9,9 +9,13 @@ import java.util.List;
 @Data
 public class VarianteResponseDTO {
     private Long id;
+    private String nombre;
     private String nombreCompleto;
+    private BigDecimal factorConversion; // cuánto trae, en unidad base
     private BigDecimal precioVenta;
+    private BigDecimal precioMayorista;
     private BigDecimal precioMinimo;
+    private BigDecimal stockMinimoAlerta;
     private BigDecimal stockActual; // lo que se puede vender: no cuenta lo vencido
     private BigDecimal stockVencido;
     private UnidadMedida unidad;

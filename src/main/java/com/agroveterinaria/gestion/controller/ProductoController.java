@@ -4,6 +4,7 @@ import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CrearProductoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearVarianteDTO;
+import com.agroveterinaria.gestion.dto.request.VenderSueltoDTO;
 import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
 import com.agroveterinaria.gestion.service.ProductoService;
 import jakarta.validation.Valid;
@@ -55,6 +56,16 @@ public class ProductoController {
     @PostMapping("/variantes")
     public ResponseEntity<ProductoResponseDTO> agregarVariante(@Valid @RequestBody CrearVarianteDTO dto) {
         return ResponseEntity.ok(productoService.agregarVariante(dto));
+    }
+
+    @PutMapping("/variantes/{id}")
+    public ResponseEntity<ProductoResponseDTO> actualizarVariante(@PathVariable Long id, @Valid @RequestBody CrearVarianteDTO dto) {
+        return ResponseEntity.ok(productoService.actualizarVariante(id, dto));
+    }
+
+    @PostMapping("/{id}/suelto")
+    public ResponseEntity<ProductoResponseDTO> venderSuelto(@PathVariable Long id, @Valid @RequestBody VenderSueltoDTO dto) {
+        return ResponseEntity.ok(productoService.venderSuelto(id, dto));
     }
 
     @PostMapping("/abrir/{varianteId}")

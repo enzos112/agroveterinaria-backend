@@ -1,6 +1,7 @@
 package com.agroveterinaria.gestion.dto.request;
 
 import jakarta.validation.constraints.*;
+import jakarta.validation.Valid;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -39,4 +40,8 @@ public class CrearProductoDTO {
     private Integer stockMinimo = 5;
 
     private String codigoBarras;
+
+    /** Solo al crear: si llega en saco o caja y además se vende suelto. Los precios de arriba son de lo suelto. */
+    @Valid
+    private EnvaseDTO envase;
 }
