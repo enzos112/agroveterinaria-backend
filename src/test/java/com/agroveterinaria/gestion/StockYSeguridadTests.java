@@ -50,6 +50,7 @@ class StockYSeguridadTests {
     @Autowired AjusteStockRepository ajustes;
     @Autowired SalidaLoteRepository salidas;
     @Autowired CompraRepository compras;
+    @Autowired PagoProveedorRepository pagos;
 
     String admin, vendedor;
     long proveedorId;
@@ -600,6 +601,48 @@ class StockYSeguridadTests {
         pagar(compra, "0.01", "BANCO", admin).andExpect(status().isBadRequest());
         pedir(HttpMethod.GET, "/api/compras/" + compra + "/pagos", admin, null).andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2))).andExpect(jsonPath("$[0].compra").doesNotExist());
+    }
+
+    @Test
+    void anularUnPagoDevuelveLaDeudaYElEfectivoALaCajaAbierta() throws Exception {
+        comprar(producto("UNIDAD", false), "4", null).andExpect(status().isOk()); // debe 20
+        long compra = compras.findAll().getLast().getId();
+        BigDecimal efectivo = caja().getSaldoEsperadoEfectivo(), aProveedores = pagadoProveedores();
+        pagar(compra, "15", "EFECTIVO_CAJA", admin).andExpect(status().isOk());
+        pagar(compra, "5", "BANCO", admin).andExpect(status().isOk());
+        List<PagoProveedor> hechos = pagos.findByCompraId(compra);
+        long deCaja = hechos.getFirst().getId(), deBanco = hechos.getLast().getId();
+
+        anularPago(compra, deCaja, vendedor).andExpect(status().isForbidden());
+        anularPago(compra + 1000, deCaja, admin).andExpect(status().isBadRequest());
+        anularPago(compra, deBanco, admin).andExpect(status().isOk()).andExpect(jsonPath("$.estadoPago").value("PARCIAL"));
+        assertEquals(efectivo.subtract(new BigDecimal("15.00")), caja().getSaldoEsperadoEfectivo());
+
+        anularPago(compra, deCaja, admin).andExpect(status().isOk()).andExpect(jsonPath("$.estadoPago").value("DEUDA"))
+                .andExpect(jsonPath("$.montoPagado").value(0.0));
+        assertEquals(efectivo, caja().getSaldoEsperadoEfectivo());
+        assertEquals(0, aProveedores.compareTo(pagadoProveedores()));
+
+        anularPago(compra, deCaja, admin).andExpect(status().isBadRequest()).andExpect(content().string(containsString("ya estaba anulado")));
+        assertEquals(efectivo, caja().getSaldoEsperadoEfectivo());
+    }
+
+    @Test
+    void anularUnPagoDeUnaCajaYaCerradaNoTocaLaDeHoy() throws Exception {
+        comprar(producto("UNIDAD", false), "4", null).andExpect(status().isOk());
+        long compra = compras.findAll().getLast().getId();
+        pagar(compra, "5", "EFECTIVO_CAJA", admin).andExpect(status().isOk());
+        PagoProveedor pago = pagos.findByCompraId(compra).getFirst();
+        pago.setFechaPago(caja().getFechaApertura().minusDays(1));
+        pagos.save(pago);
+        BigDecimal efectivo = caja().getSaldoEsperadoEfectivo();
+
+        anularPago(compra, pago.getId(), admin).andExpect(status().isOk()).andExpect(jsonPath("$.estadoPago").value("DEUDA"));
+        assertEquals(efectivo, caja().getSaldoEsperadoEfectivo());
+    }
+
+    ResultActions anularPago(long compra, long pago, String token) throws Exception {
+        return pedir(HttpMethod.POST, "/api/compras/" + compra + "/pagos/" + pago + "/anular", token, null);
     }
 
     @Test

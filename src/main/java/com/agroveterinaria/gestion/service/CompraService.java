@@ -17,4 +17,5 @@ public interface CompraService {
     List<DeudaProveedorDTO> obtenerDeudasPorProveedor();
     List<PagoProveedor> listarPagos(Long compraId);
     Compra pagar(Long compraId, PagoCompraRequest dto);
+    Compra anularPago(Long compraId, Long pagoId);
 }

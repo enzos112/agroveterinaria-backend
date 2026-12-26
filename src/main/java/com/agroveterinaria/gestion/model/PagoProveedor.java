@@ -32,6 +32,9 @@ public class PagoProveedor {
     @Column(nullable = false)
     private MetodoPagoProveedor metodoPago;
 
+    /** Vacía mientras el pago vale. */
+    private LocalDateTime fechaAnulacion;
+
     public enum MetodoPagoProveedor {
         EFECTIVO_CAJA, BANCO
     }

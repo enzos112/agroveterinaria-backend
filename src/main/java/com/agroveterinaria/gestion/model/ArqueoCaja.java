@@ -79,6 +79,11 @@ public class ArqueoCaja {
         pagadoProveedores = pagadoProveedores == null ? monto : pagadoProveedores.add(monto);
     }
 
+    public void anularPagoProveedor(BigDecimal monto) {
+        saldoEsperadoEfectivo = saldoEsperadoEfectivo.add(monto);
+        pagadoProveedores = pagadoProveedores.subtract(monto);
+    }
+
     public enum EstadoCaja {
         ABIERTA, CERRADA
     }

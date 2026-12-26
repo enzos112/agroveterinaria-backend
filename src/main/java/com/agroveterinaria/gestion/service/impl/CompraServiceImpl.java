@@ -149,6 +149,28 @@ public class CompraServiceImpl implements CompraService {
         return compra;
     }
 
+    @Override
+    @Transactional
+    public Compra anularPago(Long compraId, Long pagoId) {
+        PagoProveedor pago = pagoProveedorRepository.findById(pagoId)
+                .filter(p -> p.getCompra().getId().equals(compraId))
+                .orElseThrow(() -> new IllegalArgumentException("Ese pago no es de esta compra."));
+        if (pago.getFechaAnulacion() != null) throw new IllegalArgumentException("Ese pago ya estaba anulado.");
+
+        // El efectivo de una caja ya cerrada se contó al cerrarla: sumarlo a la de hoy la descuadraría
+        if (pago.getMetodoPago() == PagoProveedor.MetodoPagoProveedor.EFECTIVO_CAJA) {
+            arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
+                    .filter(caja -> !pago.getFechaPago().isBefore(caja.getFechaApertura()))
+                    .ifPresent(caja -> caja.anularPagoProveedor(pago.getMonto()));
+        }
+
+        pago.setFechaAnulacion(LocalDateTime.now());
+        Compra compra = pago.getCompra();
+        compra.setMontoPagado(compra.getMontoPagado().subtract(pago.getMonto()));
+        compra.setEstadoPago(compra.getMontoPagado().signum() > 0 ? Compra.EstadoPagoCompra.PARCIAL : Compra.EstadoPagoCompra.DEUDA);
+        return compra;
+    }
+
     private ArqueoCaja cajaAbierta() {
         return arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
                 .orElseThrow(() -> new IllegalArgumentException("La caja está cerrada. Ábrela para pagar con su efectivo."));

@@ -51,6 +51,11 @@ public class CompraController {
         return ResponseEntity.ok(compraService.pagar(id, dto));
     }
 
+    @PostMapping("/{id}/pagos/{pagoId}/anular")
+    public ResponseEntity<Compra> anularPago(@PathVariable Long id, @PathVariable Long pagoId) {
+        return ResponseEntity.ok(compraService.anularPago(id, pagoId));
+    }
+
     @GetMapping("/deudas")
     public ResponseEntity<List<DeudaProveedorDTO>> obtenerDeudas() {
         return ResponseEntity.ok(compraService.obtenerDeudasPorProveedor());
