@@ -5,6 +5,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface VarianteProductoRepository extends JpaRepository<VarianteProducto, Long> {
-    List<VarianteProducto> findByProductoId(Long productoId);
 
+    List<VarianteProducto> findByProductoId(Long productoId);
 }

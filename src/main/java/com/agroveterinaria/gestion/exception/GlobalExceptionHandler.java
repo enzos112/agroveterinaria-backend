@@ -2,6 +2,8 @@ package com.agroveterinaria.gestion.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.dao.DataIntegrityViolationException; // <--- 1. IMPORTANTE: AGREGAR ESTE IMPORT
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -10,9 +12,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    // Captura errores de no encontrado
     @ExceptionHandler(RuntimeException.class)
-    public ProblemDetail handleRuntimeException(RuntimeException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    public ResponseEntity<String> handleRuntime(RuntimeException ex) {
+        if (ex.getMessage().contains("no encontrado") || ex.getMessage().contains("not found")) {
+            return ResponseEntity.status(404).body(ex.getMessage());
+        }
+        // Limpiamos el mensaje para no mostrar info técnica fea
+        return ResponseEntity.status(500).body("Error interno del servidor.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -28,4 +35,22 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleGeneralException(Exception ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno: " + ex.getMessage());
     }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<String> handleIllegalArgument(IllegalArgumentException ex) {
+        // Devuelve HTTP 400 y el mensaje de texto directo
+        return ResponseEntity.badRequest().body(ex.getMessage());
+    }
+
+    // 2. AGREGAR ESTE BLOQUE NUEVO PARA ATRAPAR DUPLICADOS DE SQL
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<String> handleDBViolation(DataIntegrityViolationException ex) {
+        // Verificamos si el error interno menciona "Duplicate entry"
+        if (ex.getMessage() != null && ex.getMessage().contains("Duplicate entry")) {
+            return ResponseEntity.badRequest().body("Error: Ya existe un registro con ese nombre o identificador.");
+        }
+        // Si es otro error de base de datos
+        return ResponseEntity.badRequest().body("Error de integridad de datos en la base de datos.");
+    }
+
 }

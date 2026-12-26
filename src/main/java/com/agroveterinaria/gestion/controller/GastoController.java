@@ -2,11 +2,13 @@ package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.model.Gasto;
 import com.agroveterinaria.gestion.service.GastoService;
-import com.agroveterinaria.gestion.service.impl.GastoServiceImpl;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -14,24 +16,22 @@ import java.util.List;
 @RequiredArgsConstructor
 public class GastoController {
 
-    private final GastoServiceImpl gastoService;
-
-    @GetMapping
-    public List<Gasto> listar() {
-        return gastoService.listarGastos();
-    }
+    private final GastoService gastoService;
 
     @PostMapping
-    public ResponseEntity<Gasto> registrar(
-            @RequestBody Gasto gasto,
-            @RequestParam(required = false) Long usuarioId
-    ) {
-        return ResponseEntity.ok(gastoService.registrarGasto(gasto, usuarioId));
+    public ResponseEntity<Gasto> crearGasto(@RequestBody Gasto gasto) {
+        return ResponseEntity.ok(gastoService.registrarGasto(gasto));
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        gastoService.eliminarGasto(id);
-        return ResponseEntity.noContent().build();
+    @GetMapping
+    public ResponseEntity<List<Gasto>> listar() {
+        return ResponseEntity.ok(gastoService.listarGastosRecientes());
+    }
+
+    @GetMapping("/total")
+    public ResponseEntity<BigDecimal> obtenerTotal(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fin) {
+        return ResponseEntity.ok(gastoService.obtenerTotalGastosEnRango(inicio, fin));
     }
 }

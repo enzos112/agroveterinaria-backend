@@ -44,4 +44,12 @@ public class Compra {
     public enum EstadoPagoCompra {
         PAGADO, DEUDA, PARCIAL
     }
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private MetodoPago metodoPago;
+
+    public enum MetodoPago {
+        EFECTIVO, YAPE, PLIN, TRANSFERENCIA, DEPOSITO, CREDITO
+    }
 }

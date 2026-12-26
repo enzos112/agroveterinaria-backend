@@ -8,6 +8,7 @@ import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.VentaService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,14 +28,20 @@ public class VentaServiceImpl implements VentaService {
     private final VarianteProductoRepository varianteRepository;
     private final LoteProductoRepository loteRepository;
     private final ServicioRepository servicioRepository;
+    private final ArqueoCajaRepository arqueoCajaRepository;
+    private final ProductoRepository productoRepository;
+
     @Override
     @Transactional
     public VentaResponseDTO registrarVenta(RegistrarVentaDTO dto) {
 
-        Usuario vendedor = usuarioRepository.findById(1L)
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario vendedor = usuarioRepository.findByNombreUsuario(username)
                 .orElseThrow(() -> new RuntimeException("Usuario vendedor no encontrado"));
 
-        // 2. Crear Cabecera
+        ArqueoCaja cajaAbierta = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
+                .orElseThrow(() -> new RuntimeException("¡Atención! Debe abrir caja antes de realizar ventas."));
+
         Venta venta = new Venta();
         venta.setUsuario(vendedor);
         venta.setFechaVenta(LocalDateTime.now());
@@ -60,7 +67,7 @@ public class VentaServiceImpl implements VentaService {
             }
         } else {
             if (totalPagado.compareTo(dto.getMontoTotal()) < 0) {
-                throw new RuntimeException("Las ventas anónimas deben pagarse en su totalidad");
+                throw new RuntimeException("Las ventas al público general deben pagarse en su totalidad");
             }
             venta.setEstado(Venta.EstadoVenta.PAGADO);
         }
@@ -81,7 +88,7 @@ public class VentaServiceImpl implements VentaService {
                         .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
                 detalle.setVariante(variante);
 
-                descontarStock(variante.getId(), item.getCantidad());
+                descontarStock(variante, item.getCantidad());
 
             } else {
                 Servicio servicio = servicioRepository.findById(item.getServicioId())
@@ -99,7 +106,17 @@ public class VentaServiceImpl implements VentaService {
             pago.setMetodoPago(p.getMetodoPago());
             pago.setFechaPago(LocalDateTime.now());
             pagoVentaRepository.save(pago);
+
+            if (p.getMetodoPago().name().equals("EFECTIVO")) {
+                BigDecimal nuevoSaldo = cajaAbierta.getSaldoEsperadoEfectivo().add(p.getMonto());
+                cajaAbierta.setSaldoEsperadoEfectivo(nuevoSaldo);
+            } else {
+                BigDecimal nuevoSaldoDig = cajaAbierta.getSaldoEsperadoDigital().add(p.getMonto());
+                cajaAbierta.setSaldoEsperadoDigital(nuevoSaldoDig);
+            }
         }
+
+        arqueoCajaRepository.save(cajaAbierta);
 
         VentaResponseDTO response = new VentaResponseDTO();
         response.setId(ventaGuardada.getId());
@@ -107,13 +124,14 @@ public class VentaServiceImpl implements VentaService {
         return response;
     }
 
-    private void descontarStock(Long varianteId, BigDecimal cantidadRequerida) {
-        List<LoteProducto> lotes = loteRepository.findByVarianteIdOrderByFechaVencimientoAsc(varianteId);
-
+    private void descontarStock(VarianteProducto variante, BigDecimal cantidadRequerida) {
         BigDecimal pendiente = cantidadRequerida;
+        Producto productoPadre = variante.getProducto();
+
+        List<LoteProducto> lotes = loteRepository.findByVarianteIdOrderByFechaVencimientoAsc(variante.getId());
 
         for (LoteProducto lote : lotes) {
-            if (pendiente.compareTo(BigDecimal.ZERO) <= 0) break; // Ya terminamos
+            if (pendiente.compareTo(BigDecimal.ZERO) <= 0) break;
 
             if (lote.getStockActual().compareTo(BigDecimal.ZERO) > 0) {
                 if (lote.getStockActual().compareTo(pendiente) >= 0) {
@@ -128,7 +146,26 @@ public class VentaServiceImpl implements VentaService {
         }
 
         if (pendiente.compareTo(BigDecimal.ZERO) > 0) {
-            throw new RuntimeException("Stock insuficiente para el producto ID " + varianteId + ". Faltan: " + pendiente);
+            BigDecimal granelActual = productoPadre.getStockGranel() != null
+                    ? BigDecimal.valueOf(productoPadre.getStockGranel())
+                    : BigDecimal.ZERO;
+
+            if (granelActual.compareTo(pendiente) >= 0) {
+                productoPadre.setStockGranel(granelActual.subtract(pendiente).doubleValue());
+                pendiente = BigDecimal.ZERO;
+            }
         }
+
+        if (pendiente.compareTo(BigDecimal.ZERO) > 0) {
+            throw new RuntimeException("Stock insuficiente para " + variante.getNombreVariante() + ". Faltan: " + pendiente + " unidades.");
+        }
+
+        BigDecimal stockTotalAnterior = productoPadre.getStock() != null
+                ? productoPadre.getStock()
+                : BigDecimal.ZERO;
+
+        productoPadre.setStock(stockTotalAnterior.subtract(cantidadRequerida));
+
+        productoRepository.save(productoPadre);
     }
 }

@@ -12,7 +12,7 @@ public class VarianteResponseDTO {
     private BigDecimal precioVenta;
     private BigDecimal stockActual;
     private UnidadMedida unidad;
-
+    private boolean sePuedeAbrir;
     private boolean stockBajo;
     private LocalDate fechaVencimientoMasProxima;
 }

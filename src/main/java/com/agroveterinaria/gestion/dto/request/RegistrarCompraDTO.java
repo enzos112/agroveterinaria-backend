@@ -1,7 +1,8 @@
 package com.agroveterinaria.gestion.dto.request;
 
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.*;
+import com.agroveterinaria.gestion.model.Compra;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -9,26 +10,20 @@ import java.util.List;
 
 @Data
 public class RegistrarCompraDTO {
-    @NotNull(message = "Debe seleccionar un proveedor")
+    @NotNull(message = "El proveedor es obligatorio")
     private Long proveedorId;
 
     private String numeroDocumento;
 
-    @NotNull
-    @PastOrPresent(message = "La fecha de compra no puede ser futura")
+    @NotNull(message = "La fecha es obligatoria")
     private LocalDate fechaCompra;
 
-    @NotNull
-    @PositiveOrZero
-    private BigDecimal costoTotalProductos;
-
-    @PositiveOrZero
     private BigDecimal costoFlete = BigDecimal.ZERO;
 
-    @NotEmpty(message = "La compra debe tener al menos un producto")
-    @Valid
-    private List<DetalleCompraRequest> detalles;
+    private BigDecimal montoPagado = BigDecimal.ZERO;
 
-    @Valid
-    private PagoCompraRequest pagoInicial;
+    private Compra.MetodoPago metodoPago;
+
+    @NotEmpty(message = "La compra debe tener al menos un producto")
+    private List<DetalleCompraRequest> detalles;
 }

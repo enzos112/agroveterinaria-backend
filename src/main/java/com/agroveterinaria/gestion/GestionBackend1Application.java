@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class GestionBackend1Application {
+public class  GestionBackend1Application {
 
 	public static void main(String[] args) {
 		SpringApplication.run(GestionBackend1Application.class, args);
