@@ -444,7 +444,7 @@ class StockYSeguridadTests {
     void soloElAdministradorRegistraUsuarios() throws Exception {
         String datos = "{\"nombreUsuario\":\"%s\",\"contrasena\":\"%s\",\"nombreCompleto\":\"Nuevo\",\"rol\":\"VENDEDOR\"}";
         String usuario = unico(), nuevo = datos.formatted(usuario, "clave-123");
-        pedir(HttpMethod.POST, "/api/usuarios", null, nuevo).andExpect(status().isForbidden());
+        pedir(HttpMethod.POST, "/api/usuarios", null, nuevo).andExpect(status().isUnauthorized());
         pedir(HttpMethod.POST, "/api/usuarios", vendedor, nuevo).andExpect(status().isForbidden());
         pedir(HttpMethod.GET, "/api/usuarios", vendedor, null).andExpect(status().isForbidden());
         pedir(HttpMethod.POST, "/api/usuarios", admin, datos.formatted(usuario, "corta")).andExpect(status().isBadRequest());
@@ -465,7 +465,7 @@ class StockYSeguridadTests {
         pedir(HttpMethod.GET, "/api/productos", sesion, null).andExpect(status().isOk());
 
         pedir(HttpMethod.PUT, ruta, admin, datos.formatted("VENDEDOR", false)).andExpect(status().isOk());
-        pedir(HttpMethod.GET, "/api/productos", sesion, null).andExpect(status().isForbidden());
+        pedir(HttpMethod.GET, "/api/productos", sesion, null).andExpect(status().isUnauthorized());
         pedir(HttpMethod.POST, "/api/auth/login", null, "{\"nombreUsuario\":\"%s\",\"contrasena\":\"clave-123\"}".formatted(usuario))
                 .andExpect(status().isUnauthorized()).andExpect(content().string(containsString("desactivado")));
 
@@ -481,7 +481,7 @@ class StockYSeguridadTests {
                 .andReturn().getResponse().getContentAsString();
         String ruta = "/api/usuarios/" + JsonPath.read(json, "$.id") + "/contrasena", sesion = entrar(usuario, "clave-123");
         pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", sesion, "{\"actual\":\"otra-cosa\",\"nueva\":\"nueva-123\"}").andExpect(status().isBadRequest());
-        pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", null, "{\"actual\":\"clave-123\",\"nueva\":\"nueva-123\"}").andExpect(status().isForbidden());
+        pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", null, "{\"actual\":\"clave-123\",\"nueva\":\"nueva-123\"}").andExpect(status().isUnauthorized());
         pedir(HttpMethod.PUT, "/api/usuarios/mi-contrasena", sesion, "{\"actual\":\"clave-123\",\"nueva\":\"nueva-123\"}").andExpect(status().isNoContent());
         entrar(usuario, "nueva-123");
         pedir(HttpMethod.POST, "/api/auth/login", null, "{\"nombreUsuario\":\"%s\",\"contrasena\":\"clave-123\"}".formatted(usuario)).andExpect(status().isUnauthorized());
@@ -496,7 +496,7 @@ class StockYSeguridadTests {
         String falso = Jwts.builder().setSubject("admin").setExpiration(new java.util.Date(System.currentTimeMillis() + 60_000))
                 .signWith(Keys.hmacShaKeyFor("MI_CLAVE_SUPER_SECRETA_PARA_LA_AGROVETERINARIA_RURAL_2026".getBytes(StandardCharsets.UTF_8)))
                 .compact();
-        pedir(HttpMethod.GET, "/api/productos", falso, null).andExpect(status().isForbidden());
+        pedir(HttpMethod.GET, "/api/productos", falso, null).andExpect(status().isUnauthorized());
         // Un navegador con la sesión vieja tiene que poder volver a entrar
         pedir(HttpMethod.POST, "/api/auth/login", falso, "{\"nombreUsuario\":\"admin\",\"contrasena\":\"clave-de-prueba\"}")
                 .andExpect(status().isOk());

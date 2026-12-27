@@ -5,6 +5,7 @@ import com.agroveterinaria.gestion.dto.request.CambiarContrasenaDTO;
 import com.agroveterinaria.gestion.dto.request.CrearUsuarioDTO;
 import com.agroveterinaria.gestion.model.Usuario;
 import com.agroveterinaria.gestion.repository.UsuarioRepository;
+import com.agroveterinaria.gestion.security.SesionService;
 import com.agroveterinaria.gestion.service.UsuarioService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -22,6 +23,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SesionService sesionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -50,6 +52,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (esElActual(usuario) && (!dto.getActivo() || dto.getRol() != usuario.getRol())) {
             throw new IllegalArgumentException("No puedes desactivarte ni cambiar tu propio rol. Pídeselo a otro administrador.");
         }
+        if (!dto.getActivo() || dto.getRol() != usuario.getRol()) sesionService.cerrarTodas(usuario);
         usuario.setNombreCompleto(dto.getNombreCompleto().trim());
         usuario.setRol(dto.getRol());
         usuario.setActivo(dto.getActivo());
@@ -63,6 +66,8 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new IllegalArgumentException("Para cambiar la tuya usa «Cambiar mi contraseña».");
         }
         usuario.setContrasena(passwordEncoder.encode(dto.getNueva()));
+        usuario.olvidarFallos();
+        sesionService.cerrarTodas(usuario);
     }
 
     @Override
@@ -73,6 +78,8 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new IllegalArgumentException("La contraseña actual no es correcta.");
         }
         usuario.setContrasena(passwordEncoder.encode(dto.getNueva()));
+        // Si alguien más la sabía, queda fuera; este equipo sigue dentro
+        sesionService.cerrarOtras(usuario, (Long) SecurityContextHolder.getContext().getAuthentication().getDetails());
     }
 
     private Usuario buscar(Long id) {

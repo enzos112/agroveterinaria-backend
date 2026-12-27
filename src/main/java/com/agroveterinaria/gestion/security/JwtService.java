@@ -5,19 +5,19 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import java.time.Duration;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Function;
 
 @Service
 public class JwtService {
 
+    /** Corto: el navegador lo renueva con la cookie mientras la sesión siga abierta. */
+    private static final Duration DURACION = Duration.ofMinutes(15);
+    private static final String SESION = "sid";
 
     private final Key clave;
 
@@ -25,48 +25,23 @@ public class JwtService {
         this.clave = Keys.hmacShaKeyFor(secreto.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(UserDetails userDetails) {
-        Map<String, Object> extraClaims = new HashMap<>();
-        return createToken(extraClaims, userDetails.getUsername());
-    }
-
-    private String createToken(Map<String, Object> extraClaims, String subject) {
+    public String generar(String nombreUsuario, Long sesionId) {
+        long ahora = System.currentTimeMillis();
         return Jwts.builder()
-                .setClaims(extraClaims)
-                .setSubject(subject)
-                .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60 * 10))
+                .setSubject(nombreUsuario)
+                .claim(SESION, sesionId)
+                .setIssuedAt(new Date(ahora))
+                .setExpiration(new Date(ahora + DURACION.toMillis()))
                 .signWith(clave, SignatureAlgorithm.HS256)
                 .compact();
     }
 
-    public boolean isTokenValid(String token, UserDetails userDetails) {
-        final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
+    /** Lanza JwtException si venció o lo firmó otra clave. */
+    public Claims leer(String token) {
+        return Jwts.parserBuilder().setSigningKey(clave).build().parseClaimsJws(token).getBody();
     }
 
-    public String extractUsername(String token) {
-        return extractClaim(token, Claims::getSubject);
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
-    }
-
-    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = extractAllClaims(token);
-        return claimsResolver.apply(claims);
-    }
-
-    private Claims extractAllClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(clave)
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
+    public static Long sesionDe(Claims datos) {
+        return datos.get(SESION, Long.class);
     }
 }

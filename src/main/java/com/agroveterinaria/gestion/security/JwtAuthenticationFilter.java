@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,7 +11,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -21,6 +21,7 @@ import java.io.IOException;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final SesionService sesionService;
     private final UserDetailsService userDetailsService;
 
     @Override
@@ -30,39 +31,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        final String authHeader = request.getHeader("Authorization");
-        final String jwt;
-        final String username;
-
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        jwt = authHeader.substring(7); // Quitar "Bearer "
-        try {
-            username = jwtService.extractUsername(jwt);
-        } catch (JwtException | IllegalArgumentException e) {
-            // Vencido o firmado con otra clave: sigue sin sesión, para que pueda volver a entrar
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
-
-            // Al desactivar a alguien, su sesión abierta deja de servir
-            if (userDetails.isEnabled() && jwtService.isTokenValid(jwt, userDetails)) {
-                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                        userDetails,
-                        null,
-                        userDetails.getAuthorities()
-                );
-                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                autenticar(jwtService.leer(authHeader.substring(7)));
+            } catch (JwtException | IllegalArgumentException e) {
+                // Vencido o firmado con otra clave: sigue sin sesión, para que pueda volver a entrar
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    private void autenticar(Claims datos) {
+        Long sesionId = JwtService.sesionDe(datos);
+        // El token por sí solo no basta: al cerrar la sesión deja de servir en el acto
+        if (sesionId == null || !sesionService.vigente(sesionId, datos.getSubject())) return;
+
+        UserDetails usuario = userDetailsService.loadUserByUsername(datos.getSubject());
+        if (!usuario.isEnabled()) return;
+        var autenticacion = new UsernamePasswordAuthenticationToken(usuario, null, usuario.getAuthorities());
+        autenticacion.setDetails(sesionId); // UsuarioServiceImpl lo usa para no cerrar la sesión propia
+        SecurityContextHolder.getContext().setAuthentication(autenticacion);
     }
 }
