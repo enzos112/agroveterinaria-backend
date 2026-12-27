@@ -1,5 +1,9 @@
 package com.agroveterinaria.gestion.reporte;
 
+import com.agroveterinaria.gestion.model.DetalleVenta;
+import com.agroveterinaria.gestion.model.Producto;
+import com.agroveterinaria.gestion.model.VarianteProducto;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
@@ -8,6 +12,16 @@ import java.time.LocalDateTime;
 public record LineaVendida(Long ventaId, LocalDateTime fecha, String producto, String presentacion, String servicio,
                            BigDecimal vendida, BigDecimal devuelta, BigDecimal subtotal,
                            BigDecimal costoUnitario, BigDecimal costoBaseActual, BigDecimal factor) {
+
+    /** La misma cuenta que DetalleVentaRepository.vendidoEntre, a partir del detalle ya cargado. */
+    public static LineaVendida de(DetalleVenta d) {
+        VarianteProducto v = d.getVariante();
+        Producto p = v == null ? null : v.getProducto();
+        return new LineaVendida(d.getVenta().getId(), d.getVenta().getFechaVenta(), p == null ? null : p.getNombre(),
+                v == null ? null : v.getNombreVariante(), d.getServicio() == null ? null : d.getServicio().getNombre(),
+                d.getCantidad(), d.getCantidadDevuelta(), d.getSubtotal(), d.getCostoUnitario(),
+                p == null ? null : p.getPrecioCompra(), v == null ? null : v.getFactorConversion());
+    }
 
     public String nombre() {
         return servicio != null ? servicio : producto + " (" + presentacion + ")";

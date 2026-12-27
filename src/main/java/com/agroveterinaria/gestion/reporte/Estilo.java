@@ -1,6 +1,7 @@
 package com.agroveterinaria.gestion.reporte;
 
 import com.agroveterinaria.gestion.model.Gasto.CategoriaGasto;
+import com.agroveterinaria.gestion.reporte.ReporteTablas.Formato;
 
 import java.awt.Color;
 import java.math.BigDecimal;
@@ -12,7 +13,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /** Colores del sistema (index.css) y textos que comparten el PDF y el Excel. */
-final class Estilo {
+public final class Estilo {
 
     // Los mismos datos que src/lib/negocio.js en el front
     static final String NEGOCIO = "Agroveterinaria El Amigo";
@@ -24,6 +25,8 @@ final class Estilo {
     static final Color VERDE = new Color(0x0E8C41);
     static final Color MENTA = new Color(0x9CCBB6);
     static final Color MENTA_SUAVE = new Color(0xDCEBDD);
+    static final Color SOL_SUAVE = new Color(0xFDF0CC);
+    static final Color OCRE = new Color(0x7A5200);
     static final Color SOL = new Color(0xF5C451);
     static final Color MARFIL = new Color(0xF5F3EC);
     static final Color ROJO = new Color(0xB7191C);
@@ -36,7 +39,34 @@ final class Estilo {
     private static final DateTimeFormatter LARGA = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", PERU);
     private static final DateTimeFormatter CON_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy, HH:mm", PERU);
 
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter DIA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    record Tono(Color fondo, Color letra) {}
+
     private Estilo() {}
+
+    static Tono tono(String estado) {
+        return switch (estado) {
+            case "Agotado", "Vencido", "Deuda", "Anulada", "Supera el límite" -> new Tono(ROJO_SUAVE, ROJO);
+            case "Bajo", "Por vencer", "Por cobrar", "Parcial", "Cerca del límite" -> new Tono(SOL_SUAVE, OCRE);
+            case "No vence", "Cerrada" -> new Tono(LINEA, TEXTO);
+            default -> new Tono(MENTA_SUAVE, BOSQUE);
+        };
+    }
+
+    static String mostrar(Object valor, Formato formato) {
+        if (valor == null) return "-";
+        return switch (formato) {
+            case SOLES -> soles((BigDecimal) valor);
+            case CANTIDAD -> cantidad((BigDecimal) valor);
+            case ENTERO -> numero("#,##0", new BigDecimal(valor.toString()));
+            case PORCENTAJE -> porcentaje((BigDecimal) valor);
+            case FECHA -> DIA.format((LocalDate) valor);
+            case FECHA_HORA -> DIA_HORA.format((LocalDateTime) valor);
+            case TEXTO, ESTADO -> valor.toString();
+        };
+    }
 
     static String soles(BigDecimal monto) {
         return (monto.signum() < 0 ? "-S/ " : "S/ ") + numero("#,##0.00", monto.abs());
@@ -46,7 +76,7 @@ final class Estilo {
         return numero("#,##0.##", valor);
     }
 
-    static String porcentaje(BigDecimal margen) {
+    public static String porcentaje(BigDecimal margen) {
         return numero("0.0", margen.movePointRight(2)) + "%";
     }
 
@@ -54,8 +84,10 @@ final class Estilo {
         return new DecimalFormat(formato, DecimalFormatSymbols.getInstance(Locale.US)).format(valor);
     }
 
-    static String periodo(Reporte r) {
-        return r.desde().equals(r.hasta()) ? LARGA.format(r.desde()) : "Del " + LARGA.format(r.desde()) + " al " + LARGA.format(r.hasta());
+    /** Sin fechas es una foto de hoy. */
+    static String periodo(LocalDate desde, LocalDate hasta) {
+        if (desde == null) return "Al " + LARGA.format(LocalDate.now());
+        return desde.equals(hasta) ? LARGA.format(desde) : "Del " + LARGA.format(desde) + " al " + LARGA.format(hasta);
     }
 
     static String fecha(LocalDate fecha, boolean porMes) {
@@ -70,7 +102,7 @@ final class Estilo {
         return "Generado el " + CON_HORA.format(LocalDateTime.now());
     }
 
-    static String categoria(CategoriaGasto categoria) {
+    public static String categoria(CategoriaGasto categoria) {
         return switch (categoria) {
             case INSUMOS -> "Insumos";
             case TRANSPORTE -> "Transporte";
@@ -82,8 +114,7 @@ final class Estilo {
         return r.resumen().gananciaNeta().signum() < 0 ? "Pérdida" : "Ganancia neta";
     }
 
-    static String notas(Reporte r) {
-        long aproximados = r.resumen().costosAproximados();
+    public static String notas(long aproximados) {
         return "Las ventas incluyen lo fiado, aunque falte cobrarlo. No cuentan las ventas anuladas ni lo devuelto. "
                 + "La ganancia no descuenta productos vencidos ni faltantes de inventario."
                 + (aproximados == 0 ? "" : " Hay " + aproximados + (aproximados == 1 ? " producto vendido" : " productos vendidos")

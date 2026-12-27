@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 
@@ -19,4 +20,7 @@ public interface DetalleCompraRepository extends JpaRepository<DetalleCompra, Lo
         Long getVarianteId();
         BigDecimal getCosto();
     }
+
+    @Query("SELECT d FROM DetalleCompra d WHERE d.compra.fechaCompra BETWEEN :desde AND :hasta ORDER BY d.compra.fechaCompra, d.compra.id, d.id")
+    List<DetalleCompra> deComprasEntre(LocalDate desde, LocalDate hasta);
 }

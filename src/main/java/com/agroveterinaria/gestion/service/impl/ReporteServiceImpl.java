@@ -38,8 +38,7 @@ public class ReporteServiceImpl implements ReporteService {
     @Override
     @Transactional(readOnly = true)
     public Reporte generar(LocalDate desde, LocalDate hasta) {
-        if (hasta.isBefore(desde)) throw new IllegalArgumentException("La fecha «Hasta» debe ser igual o posterior a «Desde».");
-        if (desde.plusYears(3).isBefore(hasta)) throw new IllegalArgumentException("Elige un rango de 3 años como máximo.");
+        validarRango(desde, hasta);
 
         var inicio = desde.atStartOfDay();
         var fin = hasta.plusDays(1).atStartOfDay();
@@ -52,6 +51,11 @@ public class ReporteServiceImpl implements ReporteService {
 
         return new Reporte(desde, hasta, resumen(lineas, gastos, compraRepository.sumarFletes(desde, hasta)), porMes,
                 periodos(lineas, desde, hasta, porMes), productos(lineas), porCategoria(gastos), gastos);
+    }
+
+    static void validarRango(LocalDate desde, LocalDate hasta) {
+        if (hasta.isBefore(desde)) throw new IllegalArgumentException("La fecha «Hasta» debe ser igual o posterior a «Desde».");
+        if (desde.plusYears(3).isBefore(hasta)) throw new IllegalArgumentException("Elige un rango de 3 años como máximo.");
     }
 
     private static Resumen resumen(List<LineaVendida> lineas, List<GastoHecho> gastos, BigDecimal fletes) {
@@ -96,15 +100,15 @@ public class ReporteServiceImpl implements ReporteService {
                 .sorted(Comparator.comparing(GastoCategoria::monto).reversed()).toList();
     }
 
-    private static long contarVentas(List<LineaVendida> lineas) {
+    static long contarVentas(List<LineaVendida> lineas) {
         return lineas.stream().map(LineaVendida::ventaId).distinct().count();
     }
 
-    private static BigDecimal margen(BigDecimal ganancia, BigDecimal ventas) {
+    static BigDecimal margen(BigDecimal ganancia, BigDecimal ventas) {
         return ventas.signum() == 0 ? BigDecimal.ZERO : ganancia.divide(ventas, 4, RoundingMode.HALF_UP);
     }
 
-    private static <T> BigDecimal sumar(Collection<T> filas, Function<T, BigDecimal> valor) {
+    static <T> BigDecimal sumar(Collection<T> filas, Function<T, BigDecimal> valor) {
         return filas.stream().map(valor).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 }

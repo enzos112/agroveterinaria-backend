@@ -25,4 +25,9 @@ public interface LoteProductoRepository extends JpaRepository<LoteProducto, Long
     @Query("SELECT COALESCE(SUM(l.stockActual * COALESCE(v.factorConversion, 1)), 0) " +
             "FROM LoteProducto l JOIN l.variante v WHERE v.producto.id = :productoId")
     BigDecimal sumarEnUnidadBase(Long productoId);
+
+    /** De todos los productos, primero lo que vence antes y al final lo que no vence. */
+    @Query("SELECT l FROM LoteProducto l WHERE l.stockActual > 0 " +
+            "ORDER BY CASE WHEN l.fechaVencimiento IS NULL THEN 1 ELSE 0 END, l.fechaVencimiento, l.id")
+    List<LoteProducto> todosConStock();
 }

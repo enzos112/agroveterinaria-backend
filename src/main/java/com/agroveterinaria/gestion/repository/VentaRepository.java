@@ -21,4 +21,10 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     Page<Venta> findByFechaVentaBetween(LocalDateTime inicio, LocalDateTime fin, Pageable pageable);
 
     List<Venta> findByClienteIdAndEstadoOrderByIdAsc(Long clienteId, Venta.EstadoVenta estado);
+
+    @Query("SELECT v FROM Venta v LEFT JOIN FETCH v.cliente WHERE v.fechaVenta >= :inicio AND v.fechaVenta < :fin ORDER BY v.fechaVenta, v.id")
+    List<Venta> entre(LocalDateTime inicio, LocalDateTime fin);
+
+    @Query("SELECT v FROM Venta v JOIN FETCH v.cliente c WHERE v.estado = 'PENDIENTE_PAGO' ORDER BY c.nombreCompleto, c.id, v.fechaVenta, v.id")
+    List<Venta> porCobrar();
 }

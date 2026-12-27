@@ -32,4 +32,10 @@ public interface CompraRepository extends JpaRepository<Compra, Long> {
 
     @Query("SELECT COALESCE(SUM(c.costoFlete), 0) FROM Compra c WHERE c.fechaCompra BETWEEN :desde AND :hasta")
     BigDecimal sumarFletes(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
+    @Query("SELECT c FROM Compra c JOIN FETCH c.proveedor WHERE c.fechaCompra BETWEEN :desde AND :hasta ORDER BY c.fechaCompra, c.id")
+    List<Compra> entre(LocalDate desde, LocalDate hasta);
+
+    @Query("SELECT c FROM Compra c JOIN FETCH c.proveedor WHERE c.estadoPago <> 'PAGADO' ORDER BY c.fechaCompra, c.id")
+    List<Compra> conDeuda();
 }

@@ -3,7 +3,11 @@ package com.agroveterinaria.gestion.controller;
 import com.agroveterinaria.gestion.reporte.Reporte;
 import com.agroveterinaria.gestion.reporte.ReporteExcel;
 import com.agroveterinaria.gestion.reporte.ReportePdf;
+import com.agroveterinaria.gestion.reporte.ReporteTablas;
+import com.agroveterinaria.gestion.reporte.TablasExcel;
+import com.agroveterinaria.gestion.reporte.TablasPdf;
 import com.agroveterinaria.gestion.service.ReporteService;
+import com.agroveterinaria.gestion.service.ReporteTablasService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +25,7 @@ public class ReporteController {
     private static final String EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     private final ReporteService reporteService;
+    private final ReporteTablasService tablasService;
 
     @GetMapping
     public ResponseEntity<Reporte> ver(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
@@ -29,16 +34,40 @@ public class ReporteController {
 
     @GetMapping("/pdf")
     public ResponseEntity<byte[]> pdf(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
-        return archivo(new ReportePdf(reporteService.generar(desde, hasta)).generar(), MediaType.APPLICATION_PDF_VALUE, desde, hasta, "pdf");
+        return archivo(new ReportePdf(reporteService.generar(desde, hasta)).generar(), MediaType.APPLICATION_PDF_VALUE, nombre("reporte", desde, hasta) + ".pdf");
     }
 
     @GetMapping("/excel")
     public ResponseEntity<byte[]> excel(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
-        return archivo(new ReporteExcel(reporteService.generar(desde, hasta)).generar(), EXCEL, desde, hasta, "xlsx");
+        return archivo(new ReporteExcel(reporteService.generar(desde, hasta)).generar(), EXCEL, nombre("reporte", desde, hasta) + ".xlsx");
     }
 
-    private static ResponseEntity<byte[]> archivo(byte[] contenido, String tipo, LocalDate desde, LocalDate hasta, String extension) {
-        String nombre = "reporte_" + desde + "_a_" + hasta + "." + extension;
+    // El inventario y los clientes por cobrar son de hoy: no necesitan fechas
+    @GetMapping("/tablas/{tipo}")
+    public ResponseEntity<ReporteTablas> verTablas(@PathVariable String tipo, @RequestParam(required = false) LocalDate desde,
+                                                   @RequestParam(required = false) LocalDate hasta) {
+        return ResponseEntity.ok(tablasService.generar(tipo, desde, hasta));
+    }
+
+    @GetMapping("/tablas/{tipo}/pdf")
+    public ResponseEntity<byte[]> pdfTablas(@PathVariable String tipo, @RequestParam(required = false) LocalDate desde,
+                                            @RequestParam(required = false) LocalDate hasta) {
+        ReporteTablas r = tablasService.generar(tipo, desde, hasta);
+        return archivo(new TablasPdf(r).generar(), MediaType.APPLICATION_PDF_VALUE, nombre(tipo, r.desde(), r.hasta()) + ".pdf");
+    }
+
+    @GetMapping("/tablas/{tipo}/excel")
+    public ResponseEntity<byte[]> excelTablas(@PathVariable String tipo, @RequestParam(required = false) LocalDate desde,
+                                              @RequestParam(required = false) LocalDate hasta) {
+        ReporteTablas r = tablasService.generar(tipo, desde, hasta);
+        return archivo(new TablasExcel(r).generar(), EXCEL, nombre(tipo, r.desde(), r.hasta()) + ".xlsx");
+    }
+
+    private static String nombre(String tipo, LocalDate desde, LocalDate hasta) {
+        return tipo + "_" + (desde == null ? LocalDate.now() : desde + "_a_" + hasta);
+    }
+
+    private static ResponseEntity<byte[]> archivo(byte[] contenido, String tipo, String nombre) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(nombre).build().toString())
                 .contentType(MediaType.parseMediaType(tipo)).body(contenido);

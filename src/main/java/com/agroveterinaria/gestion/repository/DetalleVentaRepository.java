@@ -19,4 +19,8 @@ public interface DetalleVentaRepository extends JpaRepository<DetalleVenta, Long
             WHERE v.estado <> 'ANULADO' AND d.cantidad > d.cantidadDevuelta AND v.fechaVenta >= :inicio AND v.fechaVenta < :fin
             """)
     List<LineaVendida> vendidoEntre(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);
+
+    /** También las líneas anuladas y devueltas. */
+    @Query("SELECT d FROM DetalleVenta d JOIN d.venta v WHERE v.fechaVenta >= :inicio AND v.fechaVenta < :fin ORDER BY v.fechaVenta, v.id, d.id")
+    List<DetalleVenta> deVentasEntre(LocalDateTime inicio, LocalDateTime fin);
 }
