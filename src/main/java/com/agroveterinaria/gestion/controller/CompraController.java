@@ -1,5 +1,14 @@
 package com.agroveterinaria.gestion.controller;
 
+import com.agroveterinaria.gestion.dto.request.RevisarBoletaRequest;
+import com.agroveterinaria.gestion.dto.response.CompraDetalleDTO;
+import com.agroveterinaria.gestion.model.BoletaCompra;
+import com.agroveterinaria.gestion.reporte.TablasPdf;
+import com.agroveterinaria.gestion.repository.DetalleCompraRepository;
+import com.agroveterinaria.gestion.service.BoletaService;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.response.CompraRegistradaDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
@@ -24,6 +33,8 @@ import java.util.List;
 public class CompraController {
 
     private final CompraService compraService;
+    private final BoletaService boletaService;
+    private final DetalleCompraRepository detalleRepository;
 
     @GetMapping
     public ResponseEntity<Page<Compra>> listar(
@@ -39,6 +50,37 @@ public class CompraController {
     @PostMapping
     public ResponseEntity<CompraRegistradaDTO> registrarCompra(@Valid @RequestBody RegistrarCompraDTO dto) {
         return ResponseEntity.ok(compraService.registrarCompra(dto));
+    }
+
+    @GetMapping("/vendido-por-proveedor")
+    public List<DetalleCompraRepository.Vendido> vendidoPorProveedor() {
+        return detalleRepository.vendidoPorProveedor();
+    }
+
+    @GetMapping("/{id}")
+    public CompraDetalleDTO ver(@PathVariable Long id) {
+        return boletaService.ver(id);
+    }
+
+    @GetMapping("/{id}/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+        return ReporteController.archivo(new TablasPdf(boletaService.documento(id)).generar(), MediaType.APPLICATION_PDF_VALUE, "compra_" + id + ".pdf");
+    }
+
+    @GetMapping("/{id}/boleta")
+    public ResponseEntity<byte[]> boleta(@PathVariable Long id) {
+        BoletaCompra boleta = boletaService.archivo(id);
+        return ReporteController.archivo(boleta.getContenido(), MediaType.APPLICATION_PDF_VALUE, "boleta_" + id + ".pdf");
+    }
+
+    @PostMapping("/{id}/boleta")
+    public CompraDetalleDTO subirBoleta(@PathVariable Long id, @RequestParam MultipartFile archivo) throws IOException {
+        return boletaService.subir(id, archivo.getOriginalFilename(), archivo.getBytes());
+    }
+
+    @PutMapping("/{id}/boleta/lineas")
+    public CompraDetalleDTO guardarLineas(@PathVariable Long id, @Valid @RequestBody RevisarBoletaRequest dto) {
+        return boletaService.guardarLineas(id, dto.lineas());
     }
 
     @GetMapping("/{id}/pagos")

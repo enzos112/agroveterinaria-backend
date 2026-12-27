@@ -473,12 +473,12 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
 
     // ---------- piezas ----------
 
-    private static Columna col(String titulo, Formato formato) {
+    static Columna col(String titulo, Formato formato) {
         return new Columna(titulo, formato);
     }
 
     /** List.of no acepta los vacíos. */
-    private static List<Object> fila(Object... valores) {
+    static List<Object> fila(Object... valores) {
         return Arrays.asList(valores);
     }
 

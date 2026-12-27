@@ -21,6 +21,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.sql.SQLException;
@@ -64,9 +66,14 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
-            MissingServletRequestParameterException.class, HttpMediaTypeNotSupportedException.class})
+            MissingServletRequestParameterException.class, MissingServletRequestPartException.class, HttpMediaTypeNotSupportedException.class})
     public ResponseEntity<String> handleFormatoInvalido(Exception ex) {
         return ResponseEntity.badRequest().body("Faltan datos o alguno no tiene el formato correcto.");
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<String> handleArchivoGrande(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.badRequest().body("El archivo pesa demasiado. El máximo es 5 MB.");
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

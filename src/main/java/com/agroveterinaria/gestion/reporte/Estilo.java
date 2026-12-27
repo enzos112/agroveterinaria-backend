@@ -51,9 +51,9 @@ public final class Estilo {
 
     static Tono tono(String estado) {
         return switch (estado) {
-            case "Agotado", "Vencido", "Deuda", "Anulada", "Supera el límite" -> new Tono(ROJO_SUAVE, ROJO);
-            case "Bajo", "Por vencer", "Por cobrar", "Parcial", "Cerca del límite" -> new Tono(AMBAR_SUAVE, AMBAR);
-            case "No vence", "Cerrada" -> new Tono(LINEA, TEXTO);
+            case "Agotado", "Vencido", "Deuda", "Faltó", "Anulada", "Supera el límite" -> new Tono(ROJO_SUAVE, ROJO);
+            case "Bajo", "Por vencer", "Por cobrar", "Parcial", "Cerca del límite", "Llegó de más", "No está en la boleta" -> new Tono(AMBAR_SUAVE, AMBAR);
+            case "No vence", "Cerrada", "No lo mandó" -> new Tono(LINEA, TEXTO);
             default -> new Tono(VERDE_SUAVE, VERDE);
         };
     }

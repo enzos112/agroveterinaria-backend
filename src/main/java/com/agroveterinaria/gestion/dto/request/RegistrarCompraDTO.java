@@ -13,6 +13,9 @@ public class RegistrarCompraDTO {
     @NotNull(message = "El proveedor es obligatorio")
     private Long proveedorId;
 
+    /** Opcional: la orden confirmada con la que se pidió esta mercadería. */
+    private Long ordenId;
+
     @Size(max = 50, message = "Usa 50 letras como máximo")
     private String numeroDocumento;
 

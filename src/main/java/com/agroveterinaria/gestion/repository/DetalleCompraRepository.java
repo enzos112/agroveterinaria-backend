@@ -21,6 +21,22 @@ public interface DetalleCompraRepository extends JpaRepository<DetalleCompra, Lo
         BigDecimal getCosto();
     }
 
+    @Query("SELECT d FROM DetalleCompra d JOIN FETCH d.variante v JOIN FETCH v.producto WHERE d.compra.id = :compraId ORDER BY d.id")
+    List<DetalleCompra> deCompra(Long compraId);
+
+    /** Qué presentaciones nos vendió cada proveedor. */
+    @Query("SELECT DISTINCT d.variante.id AS varianteId, d.compra.proveedor.id AS proveedorId FROM DetalleCompra d")
+    List<Vendido> vendidoPorProveedor();
+
+    interface Vendido {
+        Long getVarianteId();
+        Long getProveedorId();
+    }
+
+    @Query("SELECT d FROM DetalleCompra d JOIN FETCH d.compra c JOIN FETCH c.proveedor WHERE d.variante.id = :varianteId " +
+            "AND (:proveedorId IS NULL OR c.proveedor.id = :proveedorId) AND c.fechaCompra >= :desde ORDER BY c.fechaCompra, d.id")
+    List<DetalleCompra> costosDe(Long varianteId, Long proveedorId, LocalDate desde);
+
     @Query("SELECT d FROM DetalleCompra d WHERE d.compra.fechaCompra BETWEEN :desde AND :hasta ORDER BY d.compra.fechaCompra, d.compra.id, d.id")
     List<DetalleCompra> deComprasEntre(LocalDate desde, LocalDate hasta);
 }

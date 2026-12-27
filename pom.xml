@@ -85,6 +85,12 @@
 			<artifactId>openpdf</artifactId>
 			<version>3.0.8</version>
 		</dependency>
+		<!-- Lee el texto de las boletas en PDF; OpenPDF solo sirve para crearlos -->
+		<dependency>
+			<groupId>org.apache.pdfbox</groupId>
+			<artifactId>pdfbox</artifactId>
+			<version>3.0.5</version>
+		</dependency>
 		<dependency>
 			<groupId>org.apache.poi</groupId>
 			<artifactId>poi-ooxml</artifactId>

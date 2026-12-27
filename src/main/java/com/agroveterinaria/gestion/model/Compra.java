@@ -4,8 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Data
 @Entity
@@ -46,6 +49,17 @@ public class Compra {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private EstadoPagoCompra estadoPago;
+
+    /** La orden con la que se pidió, si hubo una. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "orden_id", unique = true)
+    @JsonIgnore
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private OrdenCompra orden;
+
+    /** Cuándo se terminó de comparar con la boleta del proveedor. */
+    private LocalDateTime boletaRevisada;
 
     public BigDecimal deuda() {
         return montoPagado == null ? costoTotalProductos : costoTotalProductos.subtract(montoPagado);

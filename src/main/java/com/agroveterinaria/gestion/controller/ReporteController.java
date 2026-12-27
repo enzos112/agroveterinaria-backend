@@ -1,5 +1,7 @@
 package com.agroveterinaria.gestion.controller;
 
+import com.agroveterinaria.gestion.dto.response.PreciosCompraDTO;
+import com.agroveterinaria.gestion.service.PreciosCompraService;
 import com.agroveterinaria.gestion.reporte.Reporte;
 import com.agroveterinaria.gestion.reporte.ReporteExcel;
 import com.agroveterinaria.gestion.reporte.ReportePdf;
@@ -22,10 +24,11 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class ReporteController {
 
-    private static final String EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    static final String EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     private final ReporteService reporteService;
     private final ReporteTablasService tablasService;
+    private final PreciosCompraService preciosService;
 
     @GetMapping
     public ResponseEntity<Reporte> ver(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
@@ -40,6 +43,21 @@ public class ReporteController {
     @GetMapping("/excel")
     public ResponseEntity<byte[]> excel(@RequestParam LocalDate desde, @RequestParam LocalDate hasta) {
         return archivo(new ReporteExcel(reporteService.generar(desde, hasta)).generar(), EXCEL, nombre("reporte", desde, hasta) + ".xlsx");
+    }
+
+    @GetMapping("/precios")
+    public PreciosCompraDTO precios(@RequestParam Long varianteId, @RequestParam(required = false) Long proveedorId, @RequestParam(defaultValue = "12") int meses) {
+        return preciosService.generar(varianteId, proveedorId, meses);
+    }
+
+    @GetMapping("/precios/pdf")
+    public ResponseEntity<byte[]> pdfPrecios(@RequestParam Long varianteId, @RequestParam(required = false) Long proveedorId, @RequestParam(defaultValue = "12") int meses) {
+        return archivo(new TablasPdf(preciosService.generar(varianteId, proveedorId, meses).tabla()).generar(), MediaType.APPLICATION_PDF_VALUE, "precios.pdf");
+    }
+
+    @GetMapping("/precios/excel")
+    public ResponseEntity<byte[]> excelPrecios(@RequestParam Long varianteId, @RequestParam(required = false) Long proveedorId, @RequestParam(defaultValue = "12") int meses) {
+        return archivo(new TablasExcel(preciosService.generar(varianteId, proveedorId, meses).tabla()).generar(), EXCEL, "precios.xlsx");
     }
 
     // El inventario y los clientes por cobrar son de hoy: no necesitan fechas
@@ -67,7 +85,7 @@ public class ReporteController {
         return tipo + "_" + (desde == null ? LocalDate.now() : desde + "_a_" + hasta);
     }
 
-    private static ResponseEntity<byte[]> archivo(byte[] contenido, String tipo, String nombre) {
+    static ResponseEntity<byte[]> archivo(byte[] contenido, String tipo, String nombre) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(nombre).build().toString())
                 .contentType(MediaType.parseMediaType(tipo)).body(contenido);

@@ -33,10 +33,10 @@ public class ProveedorServiceImpl implements ProveedorService {
     @Transactional
     public ProveedorResponseDTO crear(CrearProveedorDTO dto) {
         // --- VALIDACIONES QUE TENÍAS EN EL CONTROLLER ---
-        if (proveedorRepository.existsByRuc(dto.getRuc())) {
+        if (dto.getRuc() != null && proveedorRepository.existsByRuc(dto.getRuc())) {
             throw new IllegalArgumentException("El RUC " + dto.getRuc() + " ya está registrado.");
         }
-        if (proveedorRepository.existsByTelefono(dto.getTelefono())) {
+        if (dto.getTelefono() != null && proveedorRepository.existsByTelefono(dto.getTelefono())) {
             throw new IllegalArgumentException("El teléfono " + dto.getTelefono() + " ya está registrado.");
         }
         if (dto.getEmail() != null && !dto.getEmail().isEmpty()) {
@@ -65,10 +65,10 @@ public class ProveedorServiceImpl implements ProveedorService {
         }
 
         // --- VALIDACIONES DE DUPLICADOS (Excluyendo ID propio) ---
-        if (proveedorRepository.existsByRucAndIdNot(dto.getRuc(), id)) {
+        if (dto.getRuc() != null && proveedorRepository.existsByRucAndIdNot(dto.getRuc(), id)) {
             throw new IllegalArgumentException("El RUC ya pertenece a otro proveedor.");
         }
-        if (proveedorRepository.existsByTelefonoAndIdNot(dto.getTelefono(), id)) {
+        if (dto.getTelefono() != null && proveedorRepository.existsByTelefonoAndIdNot(dto.getTelefono(), id)) {
             throw new IllegalArgumentException("El teléfono ya pertenece a otro proveedor.");
         }
         if (dto.getEmail() != null && !dto.getEmail().isEmpty()) {

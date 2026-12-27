@@ -1,0 +1,46 @@
+package com.agroveterinaria.gestion.model;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Lo que se le pide a un proveedor. Se modifica mientras está pendiente, él confirma lo que tiene y al llegar se registra como compra. */
+@Getter
+@Setter
+@Entity
+@Table(name = "ordenes_compra")
+public class OrdenCompra {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    /** Dos llegadas a la vez no pueden usar la misma orden: la segunda falla. */
+    @Version
+    private long version;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "proveedor_id", nullable = false)
+    private Proveedor proveedor;
+
+    @Column(nullable = false)
+    private LocalDate fecha;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Estado estado = Estado.PENDIENTE;
+
+    @Column(length = 300)
+    private String nota;
+
+    @BatchSize(size = 50)
+    @OneToMany(mappedBy = "orden", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    private List<DetalleOrden> detalles = new ArrayList<>();
+
+    public enum Estado { PENDIENTE, CONFIRMADA, RECIBIDA, ANULADA }
+}

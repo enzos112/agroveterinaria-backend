@@ -34,6 +34,7 @@ public class CompraServiceImpl implements CompraService {
     private final InventarioService inventarioService;
     private final PagoProveedorRepository pagoProveedorRepository;
     private final ArqueoCajaRepository arqueoCajaRepository;
+    private final OrdenCompraRepository ordenRepository;
 
     @Override
     @Transactional
@@ -52,6 +53,7 @@ public class CompraServiceImpl implements CompraService {
 
         Compra compra = new Compra();
         compra.setProveedor(proveedor);
+        if (dto.getOrdenId() != null) compra.setOrden(recibir(dto.getOrdenId(), proveedor));
         compra.setNumeroDocumento(dto.getNumeroDocumento());
         compra.setFechaCompra(dto.getFechaCompra());
         compra.setCostoFlete(dto.getCostoFlete() != null ? dto.getCostoFlete() : BigDecimal.ZERO);
@@ -113,6 +115,15 @@ public class CompraServiceImpl implements CompraService {
         }
 
         return new CompraRegistradaDTO(compra.getId(), preciosBajos(dto.getDetalles()));
+    }
+
+    private OrdenCompra recibir(Long ordenId, Proveedor proveedor) {
+        OrdenCompra orden = ordenRepository.findById(ordenId).orElseThrow(() -> new RuntimeException("Orden no encontrada"));
+        if (orden.getEstado() == OrdenCompra.Estado.RECIBIDA) throw new IllegalArgumentException("La llegada de esa orden ya se registró. Mírala en Compras y deudas.");
+        if (orden.getEstado() != OrdenCompra.Estado.CONFIRMADA) throw new IllegalArgumentException("Primero confirma la orden con lo que el proveedor va a mandar.");
+        if (!orden.getProveedor().getId().equals(proveedor.getId())) throw new IllegalArgumentException("Esa orden es de otro proveedor.");
+        orden.setEstado(OrdenCompra.Estado.RECIBIDA);
+        return orden;
     }
 
     /** Se revisa al final porque otra línea del mismo producto también cambia su costo. */

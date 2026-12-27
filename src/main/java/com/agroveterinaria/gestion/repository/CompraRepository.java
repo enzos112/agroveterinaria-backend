@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
 import java.util.List;
+import java.util.Optional;
 
 import java.time.LocalDate;
 
@@ -24,6 +25,9 @@ public interface CompraRepository extends JpaRepository<Compra, Long> {
                                   @Param("fechaInicio") LocalDate fechaInicio,
                                   @Param("fechaFin") LocalDate fechaFin,
                                   Pageable pageable);
+
+    @Query("SELECT c.id FROM Compra c WHERE c.orden.id = :ordenId")
+    Optional<Long> idPorOrden(Long ordenId);
 
     @Query("SELECT new com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO(c.proveedor.id, c.proveedor.nombreEmpresa, SUM(c.costoTotalProductos - c.montoPagado)) " +
             "FROM Compra c WHERE c.estadoPago IN ('DEUDA', 'PARCIAL') " +
