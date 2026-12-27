@@ -20,20 +20,23 @@ public final class Estilo {
     static final String CONTACTO = "Teléfonos: 953959545 / 942165578";
     static final String TITULO = "Reporte de ventas y ganancias";
 
-    static final Color TINTA = new Color(0x0B5535);
-    static final Color TINTA_MEDIA = new Color(0x004652);
-    static final Color VERDE = new Color(0x1B7A40);
-    static final Color VERDE_MEDIO = new Color(0x7CCB93);
-    static final Color VERDE_SUAVE = new Color(0xD9F5DE);
-    static final Color AMBAR_SUAVE = new Color(0xFFE3A0);
-    static final Color AMBAR = new Color(0x633508);
-    static final Color VERDE_CLARO = new Color(0xA5EDA8);
-    static final Color GRIS_SUAVE = new Color(0xFBF6EE);
-    static final Color ROJO = new Color(0x9E1614);
-    static final Color ROJO_SUAVE = new Color(0xFFD7D1);
-    static final Color TEXTO = new Color(0x2A1F18);
-    static final Color GRIS = new Color(0x5D4C40);
-    static final Color LINEA = new Color(0xE8DED1);
+    static final Color TINTA = new Color(0x0F172A);
+    static final Color TINTA_MEDIA = new Color(0x14296B);
+    static final Color AZUL = new Color(0x1B48CC);
+    static final Color AZUL_MEDIO = new Color(0x06B6D4);
+    static final Color AZUL_SUAVE = new Color(0xDBE7FE);
+    // El verde solo dice «bien»: ganancia y estados en orden
+    static final Color VERDE = new Color(0x05503C);
+    static final Color VERDE_SUAVE = new Color(0xD1FAE5);
+    static final Color AMBAR_SUAVE = new Color(0xFDEEBB);
+    static final Color AMBAR = new Color(0x66370A);
+    static final Color AZUL_CLARO = new Color(0x8FD9EA);
+    static final Color GRIS_SUAVE = new Color(0xF3F6FB);
+    static final Color ROJO = new Color(0x8F1717);
+    static final Color ROJO_SUAVE = new Color(0xFEE2E2);
+    static final Color TEXTO = new Color(0x0F172A);
+    static final Color GRIS = new Color(0x3D4B61);
+    static final Color LINEA = new Color(0xDDE4EE);
 
     private static final Locale PERU = Locale.of("es", "PE");
     private static final DateTimeFormatter LARGA = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", PERU);
@@ -51,7 +54,7 @@ public final class Estilo {
             case "Agotado", "Vencido", "Deuda", "Anulada", "Supera el límite" -> new Tono(ROJO_SUAVE, ROJO);
             case "Bajo", "Por vencer", "Por cobrar", "Parcial", "Cerca del límite" -> new Tono(AMBAR_SUAVE, AMBAR);
             case "No vence", "Cerrada" -> new Tono(LINEA, TEXTO);
-            default -> new Tono(VERDE_SUAVE, TINTA);
+            default -> new Tono(VERDE_SUAVE, VERDE);
         };
     }
 

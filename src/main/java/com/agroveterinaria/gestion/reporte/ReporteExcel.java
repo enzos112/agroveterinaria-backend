@@ -35,14 +35,14 @@ public class ReporteExcel extends ExcelBase {
 
     private void resumen() {
         Resumen s = r.resumen();
-        XSSFSheet hoja = hoja("Resumen", VERDE, 34, 20, 20, 20);
+        XSSFSheet hoja = hoja("Resumen", AZUL, 34, 20, 20, 20);
         int f = 4;
 
         String[] titulos = {"Vendiste", "Ganancia bruta", "Gastos y fletes", nombreNeta(r)};
         BigDecimal[] montos = {s.ventas(), s.gananciaBruta(), s.gastos().add(s.fletes()), s.gananciaNeta()};
         String[] detalles = {s.cantidadVentas() + (s.cantidadVentas() == 1 ? " venta" : " ventas"), porcentaje(s.margen()) + " de lo vendido",
                 r.gastos().size() + (r.gastos().size() == 1 ? " gasto" : " gastos"), "Después de costos y gastos"};
-        Color[] fondos = {VERDE_SUAVE, GRIS_SUAVE, VERDE_SUAVE, s.gananciaNeta().signum() < 0 ? ROJO : TINTA};
+        Color[] fondos = {AZUL_SUAVE, GRIS_SUAVE, AZUL_SUAVE, s.gananciaNeta().signum() < 0 ? ROJO : TINTA};
         for (int i = 0; i < 4; i++) tarjeta(hoja, f, i, titulos[i], montos[i], SOLES_SIN_ROJO, detalles[i], fondos[i]);
         f += 4;
 
@@ -50,7 +50,7 @@ public class ReporteExcel extends ExcelBase {
         int ventas = f + 1;
         renglon(hoja, f++, "Ventas", s.ventas(), Color.WHITE, TEXTO);
         renglon(hoja, f++, "Menos: costo de lo vendido", s.costo().negate(), Color.WHITE, TEXTO);
-        renglon(hoja, f++, "Ganancia bruta", "=B" + ventas + "+B" + (ventas + 1), VERDE_SUAVE, TINTA);
+        renglon(hoja, f++, "Ganancia bruta", "=B" + ventas + "+B" + (ventas + 1), AZUL_SUAVE, TINTA);
         renglon(hoja, f++, "Menos: gastos", s.gastos().negate(), Color.WHITE, TEXTO);
         renglon(hoja, f++, "Menos: fletes de compras", s.fletes().negate(), Color.WHITE, TEXTO);
         renglon(hoja, f++, nombreNeta(r), "=SUM(B" + (ventas + 2) + ":B" + (ventas + 4) + ")", s.gananciaNeta().signum() < 0 ? ROJO : TINTA, Color.WHITE);
@@ -72,7 +72,7 @@ public class ReporteExcel extends ExcelBase {
     }
 
     private void periodos() {
-        XSSFSheet hoja = hoja(r.porMes() ? "Ventas por mes" : "Ventas por día", VERDE_MEDIO, 20, 12, 17, 17, 17, 12);
+        XSSFSheet hoja = hoja(r.porMes() ? "Ventas por mes" : "Ventas por día", AZUL_MEDIO, 20, 12, 17, 17, 17, 12);
         int f = 4;
         boolean conGrafico = r.periodos().size() > 1;
         if (conGrafico) f = seccion(hoja, f, 6, r.porMes() ? "Lo que vendiste cada mes" : "Lo que vendiste cada día") + 16;
@@ -105,7 +105,7 @@ public class ReporteExcel extends ExcelBase {
                 XDDFDataSourcesFactory.fromNumericCellRange(hoja, new CellRangeAddress(primera, ultima, 0, 0)),
                 XDDFDataSourcesFactory.fromNumericCellRange(hoja, new CellRangeAddress(primera, ultima, 2, 2)));
         serie.setTitle("Vendido", null);
-        serie.setFillProperties(relleno(VERDE));
+        serie.setFillProperties(relleno(AZUL));
         grafico.plot(barras);
         grafico.setAutoTitleDeleted(true);
         grafico.getCTChartSpace().addNewRoundedCorners().setVal(false);
@@ -116,7 +116,7 @@ public class ReporteExcel extends ExcelBase {
     }
 
     private void productos() {
-        XSSFSheet hoja = hoja("Productos", VERDE_CLARO, 44, 13, 17, 17, 17, 12);
+        XSSFSheet hoja = hoja("Productos", AZUL_CLARO, 44, 13, 17, 17, 17, 12);
         int f = 4;
         int n = r.productos().size();
         tabla(hoja, f, new String[]{"Producto", "Cantidad", "Vendido", "Costo", "Ganancia", "Margen"},
@@ -128,7 +128,7 @@ public class ReporteExcel extends ExcelBase {
         hoja.setAutoFilter(new CellRangeAddress(f, f + n, 0, 5));
         var formato = hoja.getSheetConditionalFormatting();
         formato.addConditionalFormatting(new CellRangeAddress[]{new CellRangeAddress(f + 1, f + n, 4, 4)},
-                formato.createConditionalFormattingRule(new XSSFColor(rgb(VERDE_MEDIO), null)));
+                formato.createConditionalFormattingRule(new XSSFColor(rgb(AZUL_MEDIO), null)));
     }
 
     private void gastos() {

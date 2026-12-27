@@ -60,7 +60,7 @@ abstract class ExcelBase {
         for (int i = 0; i < anchos.length; i++) hoja.setColumnWidth(i, anchos[i] * 256);
         banda(hoja, 0, anchos.length, NEGOCIO, estilo(TINTA, Color.WHITE, true, 18, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 32);
         banda(hoja, 1, anchos.length, titulo + "  |  " + nombre, estilo(TINTA_MEDIA, Color.WHITE, true, 11, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 20);
-        banda(hoja, 2, anchos.length, periodo + "  |  " + generado(), estilo(VERDE_SUAVE, TINTA, false, 10, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 18);
+        banda(hoja, 2, anchos.length, periodo + "  |  " + generado(), estilo(AZUL_SUAVE, TINTA, false, 10, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 18);
         hoja.setFitToPage(true);
         hoja.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);
         hoja.getPrintSetup().setFitHeight((short) 0);
@@ -71,7 +71,7 @@ abstract class ExcelBase {
     }
 
     protected void tarjeta(XSSFSheet hoja, int fila, int columna, String titulo, Object valor, String formato, String detalle, Color fondo) {
-        Color letra = fondo == VERDE_SUAVE || fondo == GRIS_SUAVE ? TINTA : Color.WHITE;
+        Color letra = fondo == AZUL_SUAVE || fondo == GRIS_SUAVE ? TINTA : Color.WHITE;
         poner(hoja, fila, columna, titulo, estilo(fondo, letra, false, 10, HorizontalAlignment.CENTER, TEXTO_LIBRE, null));
         poner(hoja, fila + 1, columna, valor, estilo(fondo, letra, true, 16, HorizontalAlignment.CENTER, formato, null));
         poner(hoja, fila + 2, columna, detalle, estilo(fondo, letra, false, 9, HorizontalAlignment.CENTER, TEXTO_LIBRE, null));
@@ -93,7 +93,7 @@ abstract class ExcelBase {
     }
 
     protected int seccion(XSSFSheet hoja, int fila, int columnas, String titulo) {
-        XSSFCellStyle estilo = estilo(Color.WHITE, TINTA, true, 13, HorizontalAlignment.LEFT, TEXTO_LIBRE, VERDE);
+        XSSFCellStyle estilo = estilo(Color.WHITE, TINTA, true, 13, HorizontalAlignment.LEFT, TEXTO_LIBRE, AZUL);
         for (int i = 0; i < columnas; i++) poner(hoja, fila, i, i == 0 ? titulo : null, estilo);
         hoja.getRow(fila).setHeightInPoints(22);
         return fila + 1;
@@ -124,7 +124,7 @@ abstract class ExcelBase {
         int filaTotal = primera + datos.size();
         if (total.length == 0) return filaTotal;
         for (int i = 0; i < columnas; i++) {
-            XSSFCellStyle estilo = estilo(VERDE_SUAVE, TINTA, true, 11, i == 0 ? HorizontalAlignment.LEFT : lado(formatos[i]), i == 0 ? TEXTO_LIBRE : formatos[i], TINTA);
+            XSSFCellStyle estilo = estilo(AZUL_SUAVE, TINTA, true, 11, i == 0 ? HorizontalAlignment.LEFT : lado(formatos[i]), i == 0 ? TEXTO_LIBRE : formatos[i], TINTA);
             boolean formula = total[i] != null && total[i].startsWith("=");
             poner(hoja, filaTotal, i, formula ? null : total[i], estilo);
             if (formula) {
@@ -181,7 +181,7 @@ abstract class ExcelBase {
             if (lado != HorizontalAlignment.CENTER) e.setIndention((short) 1);
             e.setDataFormat(libro.createDataFormat().getFormat(formato));
             if (linea != null) {
-                e.setBorderBottom(linea == VERDE ? BorderStyle.MEDIUM : BorderStyle.THIN);
+                e.setBorderBottom(linea == AZUL ? BorderStyle.MEDIUM : BorderStyle.THIN);
                 e.setBottomBorderColor(new XSSFColor(rgb(linea), null));
             }
             return e;

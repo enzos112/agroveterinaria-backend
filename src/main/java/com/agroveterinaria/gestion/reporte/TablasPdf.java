@@ -65,7 +65,7 @@ public class TablasPdf extends PdfBase {
         t.setTotalWidth(minimos);
         t.setLockedWidth(true);
         List<Columna> columnas = s.columnas();
-        for (Columna c : columnas) t.addCell(ajustar(celda(c.titulo(), letra(tamano, true, Color.WHITE), TINTA, lado(c))));
+        for (Columna c : columnas) t.addCell(ajustar(celda(c.titulo(), letra(tamano, true, TINTA), AZUL_SUAVE, lado(c))));
         t.setHeaderRows(1);
         for (int n = 0; n < s.filas().size(); n++) {
             for (int i = 0; i < minimos.length; i++) {
@@ -82,7 +82,7 @@ public class TablasPdf extends PdfBase {
         for (int i = 0; i < minimos.length; i++) {
             Object valor = s.total().get(i);
             PdfPCell c = ajustar(celda(i == 0 ? "Total" : valor == null ? "" : mostrar(valor, columnas.get(i).formato()),
-                    letra(tamano, true, TINTA), VERDE_SUAVE, i == 0 ? Element.ALIGN_LEFT : lado(columnas.get(i))));
+                    letra(tamano, true, TINTA), AZUL_SUAVE, i == 0 ? Element.ALIGN_LEFT : lado(columnas.get(i))));
             c.setBorder(Rectangle.TOP);
             c.setBorderWidthTop(1.2f);
             c.setBorderColorTop(TINTA);

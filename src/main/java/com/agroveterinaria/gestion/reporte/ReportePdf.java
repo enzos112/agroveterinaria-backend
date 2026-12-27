@@ -58,10 +58,10 @@ public class ReportePdf extends PdfBase {
         PdfPTable t = tabla(4, 1.3f);
         renglon(t, "Ventas", s.ventas(), Color.WHITE, TEXTO, false);
         renglon(t, "Menos: costo de lo vendido", s.costo().negate(), Color.WHITE, TEXTO, false);
-        renglon(t, "Ganancia bruta", s.gananciaBruta(), VERDE_SUAVE, TINTA, true);
+        renglon(t, "Ganancia bruta", s.gananciaBruta(), AZUL_SUAVE, TINTA, true);
         renglon(t, "Menos: gastos", s.gastos().negate(), Color.WHITE, TEXTO, false);
         renglon(t, "Menos: fletes de compras", s.fletes().negate(), Color.WHITE, TEXTO, false);
-        renglon(t, nombreNeta(r), s.gananciaNeta(), s.gananciaNeta().signum() < 0 ? ROJO : TINTA, Color.WHITE, true);
+        renglon(t, nombreNeta(r), s.gananciaNeta(), s.gananciaNeta().signum() < 0 ? ROJO_SUAVE : VERDE_SUAVE, s.gananciaNeta().signum() < 0 ? ROJO : VERDE, true);
         doc.add(t);
     }
 
@@ -112,7 +112,7 @@ public class ReportePdf extends PdfBase {
             Periodo p = r.periodos().get(i);
             float x = izquierda + espacio * i + espacio / 2;
             if (p.ventas().signum() > 0) {
-                g.setColorFill(VERDE);
+                g.setColorFill(AZUL);
                 g.rectangle(x - barra / 2, abajo, barra, (float) (p.ventas().doubleValue() / tope * altoBarras));
                 g.fill();
             }

@@ -16,7 +16,7 @@ import static com.agroveterinaria.gestion.reporte.Estilo.*;
 /** Una hoja de resumen y otra por cada tabla. */
 public class TablasExcel extends ExcelBase {
 
-    private static final Color[] FONDOS = {TINTA, VERDE_SUAVE, GRIS_SUAVE, VERDE_SUAVE, GRIS_SUAVE};
+    private static final Color[] FONDOS = {TINTA, AZUL_SUAVE, GRIS_SUAVE, AZUL_SUAVE, GRIS_SUAVE};
     private static final int ANCHO_MINIMO = 100;
 
     private final ReporteTablas r;
@@ -31,14 +31,14 @@ public class TablasExcel extends ExcelBase {
         int n = r.tarjetas().size();
         int[] anchos = new int[n];
         Arrays.fill(anchos, 32);
-        XSSFSheet hoja = hoja("Resumen", VERDE, anchos);
+        XSSFSheet hoja = hoja("Resumen", AZUL, anchos);
         hoja.getPrintSetup().setLandscape(true);
         for (int i = 0; i < n; i++) {
             Tarjeta t = r.tarjetas().get(i);
             tarjeta(hoja, 4, i, t.titulo(), t.valor(), t.formato() == Formato.SOLES ? SOLES_SIN_ROJO : formato(t.formato()), t.detalle(), FONDOS[i]);
         }
         if (r.notas() != null) nota(hoja, 8, n, r.notas());
-        for (int i = 0; i < r.secciones().size(); i++) seccion(r.secciones().get(i), VERDE_MEDIO);
+        for (int i = 0; i < r.secciones().size(); i++) seccion(r.secciones().get(i), AZUL_MEDIO);
     }
 
     private void seccion(Seccion s, Color pestana) {
