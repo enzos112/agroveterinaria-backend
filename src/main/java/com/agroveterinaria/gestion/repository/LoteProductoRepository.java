@@ -15,6 +15,10 @@ public interface LoteProductoRepository extends JpaRepository<LoteProducto, Long
             "ORDER BY CASE WHEN l.fechaVencimiento IS NULL THEN 1 ELSE 0 END, l.fechaVencimiento, l.id")
     List<LoteProducto> conStock(Collection<Long> varianteIds);
 
+    default List<LoteProducto> conStock(Long varianteId) {
+        return conStock(List.of(varianteId));
+    }
+
     List<LoteProducto> findByVarianteId(Long varianteId);
 
     /** Todo lo que hay del producto, en unidad base: 2 sacos de 50 más 3 kilos sueltos son 103. */

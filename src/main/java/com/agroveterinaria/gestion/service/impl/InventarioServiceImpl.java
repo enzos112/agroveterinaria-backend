@@ -154,7 +154,7 @@ public class InventarioServiceImpl implements InventarioService {
     /** Saca de los lotes que vencen antes, sin tocar los vencidos. Devuelve cuánto salió de cada uno, en ese orden. */
     private Map<LoteProducto, BigDecimal> descontar(VarianteProducto variante, BigDecimal cantidad) {
         LocalDate hoy = LocalDate.now();
-        Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(List.of(variante.getId())).stream()
+        Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(variante.getId()).stream()
                 .collect(Collectors.partitioningBy(l -> !l.vencido(hoy)));
         List<LoteProducto> vigentes = porVigencia.get(true);
         BigDecimal disponible = sumar(vigentes);
