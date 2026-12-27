@@ -55,6 +55,7 @@ public class ReporteServiceImpl implements ReporteService {
 
     static void validarRango(LocalDate desde, LocalDate hasta) {
         if (hasta.isBefore(desde)) throw new IllegalArgumentException("La fecha «Hasta» debe ser igual o posterior a «Desde».");
+        if (hasta.isAfter(LocalDate.now())) throw new IllegalArgumentException("Las fechas del reporte no pueden ser futuras.");
         if (desde.plusYears(3).isBefore(hasta)) throw new IllegalArgumentException("Elige un rango de 3 años como máximo.");
     }
 

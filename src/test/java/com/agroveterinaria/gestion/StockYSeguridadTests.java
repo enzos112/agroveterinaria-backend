@@ -135,7 +135,9 @@ class StockYSeguridadTests {
         long vacuna = producto("UNIDAD", true);
         String pronto = LocalDate.now().toString(); // vence hoy: todavía se puede vender
         comprar(vacuna, "5", VENCE).andExpect(status().isOk());
-        comprar(vacuna, "4", VENCIDO).andExpect(status().isOk());
+        comprar(vacuna, "4", VENCIDO).andExpect(status().isBadRequest());
+        comprar(vacuna, "4", pronto).andExpect(status().isOk());
+        vencer(vacuna, pronto);
         comprar(vacuna, "1", pronto).andExpect(status().isOk());
 
         vender(vacuna, "7").andExpect(status().isBadRequest()).andExpect(content().string(containsString("4 vencidos")));
@@ -763,6 +765,14 @@ class StockYSeguridadTests {
         return pedir(HttpMethod.POST, "/api/compras", admin, """
                 {"proveedorId":%d,"fechaCompra":"%s","montoPagado":%s,"metodoPago":"EFECTIVO","saleDeCaja":%s,"detalles":[{"varianteId":%d,"cantidad":1000,"costoUnitario":5}]}
                 """.formatted(proveedorId, LocalDate.now(), pagado, saleDeCaja, variante));
+    }
+
+    /** Al comprar no se acepta algo ya vencido: se compra vigente y se deja pasar su fecha. */
+    void vencer(long variante, String vence) {
+        LoteProducto lote = lotes.findAll().stream()
+                .filter(l -> l.getVariante().getId() == variante && vence.equals(String.valueOf(l.getFechaVencimiento()))).findFirst().orElseThrow();
+        lote.setFechaVencimiento(LocalDate.parse(VENCIDO));
+        lotes.save(lote);
     }
 
     ResultActions comprar(long variante, String cantidad, String vence) throws Exception {

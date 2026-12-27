@@ -331,6 +331,10 @@ class ReportesTests {
         pedir("/api/reportes/tablas/ventas", admin).andExpect(status().isBadRequest()).andExpect(content().string(containsString("fechas")));
         pedir("/api/reportes/tablas/caja/pdf?desde=2021-01-02&hasta=2021-01-01", admin).andExpect(status().isBadRequest());
         pedir("/api/reportes/tablas/compras/excel?desde=2017-01-01&hasta=2021-01-01", admin).andExpect(status().isBadRequest());
+        String manana = LocalDate.now().plusDays(1).toString();
+        for (String ruta : List.of("", "/pdf", "/tablas/ventas", "/tablas/caja/excel")) {
+            pedir("/api/reportes" + ruta + "?desde=" + hoy + "&hasta=" + manana, admin).andExpect(status().isBadRequest()).andExpect(content().string(containsString("futuras")));
+        }
         pedir("/api/reportes/tablas/inventario/excel", admin).andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("inventario_" + hoy + ".xlsx")));
         pedir("/api/reportes/tablas/compras/pdf?desde=2021-01-01&hasta=2021-01-31", admin)

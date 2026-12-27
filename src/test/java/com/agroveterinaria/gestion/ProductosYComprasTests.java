@@ -80,7 +80,9 @@ class ProductosYComprasTests {
     void elProductoSaleConSusLotesCostosYVencidos() throws Exception {
         Alimento a = alimento(unico());
         ingresar(a.kilo(), "2", null);
-        comprar(linea(a.kilo(), "4", "5", VENCIDO)).andExpect(status().isOk());
+        comprar(linea(a.kilo(), "4", "5", VENCIDO)).andExpect(status().isBadRequest()).andExpect(content().string(containsString("ya pasó")));
+        comprar(linea(a.kilo(), "4", "5", LocalDate.now().toString())).andExpect(status().isOk());
+        vencer(a.kilo(), LocalDate.now().toString());
         comprar(linea(a.saco(), "2", "100", VENCE)).andExpect(status().isOk()); // 3.33 el kilo; el saco vale 100, no 99.90
         ingresar(a.kilo(), "3", VENCE);
         ingresar(a.kilo(), "1", VENCE);
@@ -300,6 +302,14 @@ class ProductosYComprasTests {
 
     long numero(String json, String ruta) {
         return ((Number) JsonPath.read(json, ruta)).longValue();
+    }
+
+    /** Al comprar no se acepta algo ya vencido: se compra vigente y se deja pasar su fecha. */
+    void vencer(long variante, String vence) {
+        LoteProducto lote = lotes.findAll().stream()
+                .filter(l -> l.getVariante().getId() == variante && vence.equals(String.valueOf(l.getFechaVencimiento()))).findFirst().orElseThrow();
+        lote.setFechaVencimiento(LocalDate.parse(VENCIDO));
+        lotes.save(lote);
     }
 
     String linea(long variante, String cantidad, String costo, String vence) {
