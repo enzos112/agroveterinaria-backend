@@ -4,6 +4,7 @@ import com.agroveterinaria.gestion.dto.request.AgregarStockLoteDTO;
 import com.agroveterinaria.gestion.dto.request.CorregirLoteDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
+import com.agroveterinaria.gestion.repository.DetalleCompraRepository.UltimoCosto;
 import com.agroveterinaria.gestion.service.InventarioService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,9 +15,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -79,12 +82,22 @@ public class InventarioServiceImpl implements InventarioService {
     /** Lo que costó la presentación: nunca se vende por debajo. */
     @Override
     public BigDecimal precioMinimo(VarianteProducto variante) {
+        return preciosMinimos(List.of(variante)).get(variante.getId());
+    }
+
+    @Override
+    public Map<Long, BigDecimal> preciosMinimos(Collection<VarianteProducto> variantes) {
+        Map<Long, BigDecimal> ultimos = detalleCompraRepository.ultimosCostos(variantes.stream().map(VarianteProducto::getId).toList()).stream()
+                .collect(Collectors.toMap(UltimoCosto::getVarianteId, UltimoCosto::getCosto));
+        return variantes.stream().collect(Collectors.toMap(VarianteProducto::getId, v -> precioMinimo(v, ultimos.get(v.getId()))));
+    }
+
+    private static BigDecimal precioMinimo(VarianteProducto variante, BigDecimal ultimoCosto) {
         BigDecimal costoBase = variante.getProducto().getPrecioCompra();
         BigDecimal factor = variante.getFactorConversion();
         // El costo base está redondeado a céntimos: si sale de la última compra, vale el costo exacto de esta.
         // Si no coincide, es que después lo editaron a mano o se compró otra presentación.
-        return detalleCompraRepository.findFirstByVarianteIdOrderByIdDesc(variante.getId())
-                .map(DetalleCompra::getCostoUnitario)
+        return Optional.ofNullable(ultimoCosto)
                 .filter(costo -> costo.divide(factor, 2, RoundingMode.HALF_UP).max(new BigDecimal("0.01")).compareTo(costoBase) == 0)
                 .orElseGet(() -> costoBase.multiply(factor).setScale(2, RoundingMode.CEILING));
     }
@@ -141,7 +154,7 @@ public class InventarioServiceImpl implements InventarioService {
     /** Saca de los lotes que vencen antes, sin tocar los vencidos. Devuelve cuánto salió de cada uno, en ese orden. */
     private Map<LoteProducto, BigDecimal> descontar(VarianteProducto variante, BigDecimal cantidad) {
         LocalDate hoy = LocalDate.now();
-        Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(variante.getId()).stream()
+        Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(List.of(variante.getId())).stream()
                 .collect(Collectors.partitioningBy(l -> !l.vencido(hoy)));
         List<LoteProducto> vigentes = porVigencia.get(true);
         BigDecimal disponible = sumar(vigentes);

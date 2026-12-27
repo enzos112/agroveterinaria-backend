@@ -22,13 +22,15 @@ public class VarianteController {
     @GetMapping("/buscar")
     @Transactional(readOnly = true)
     public List<Map<String, Object>> buscarParaCompra(@RequestParam(required = false) String term) {
-        return varianteRepository.findAll().stream()
+        return varianteRepository.findAllByOrderById().stream()
                 .map(v -> {
                     Map<String, Object> map = new HashMap<>();
 
                     Producto padre = v.getProducto();
 
                     map.put("id", v.getId());
+                    map.put("factorConversion", v.getFactorConversion());
+                    map.put("precioVenta", v.getPrecioVentaPublico());
                     map.put("tieneVencimiento", padre != null && padre.isTieneVencimiento());
 
                     String nombreProd = (padre != null) ? padre.getNombre() : "Sin Nombre";

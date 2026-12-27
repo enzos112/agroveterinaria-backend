@@ -5,18 +5,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface LoteProductoRepository extends JpaRepository<LoteProducto, Long> {
 
     /** Con stock, primero lo que vence antes; lo que no vence va al final (MySQL lo pondría primero). */
-    @Query("SELECT l FROM LoteProducto l WHERE l.variante.id = :varianteId AND l.stockActual > 0 " +
+    @Query("SELECT l FROM LoteProducto l WHERE l.variante.id IN :varianteIds AND l.stockActual > 0 " +
             "ORDER BY CASE WHEN l.fechaVencimiento IS NULL THEN 1 ELSE 0 END, l.fechaVencimiento, l.id")
-    List<LoteProducto> conStock(Long varianteId);
-
-    @Query("SELECT l FROM LoteProducto l WHERE l.fechaVencimiento BETWEEN :hoy AND :limite AND l.stockActual > 0")
-    List<LoteProducto> findLotesPorVencer(LocalDate hoy, LocalDate limite);
+    List<LoteProducto> conStock(Collection<Long> varianteIds);
 
     List<LoteProducto> findByVarianteId(Long varianteId);
 

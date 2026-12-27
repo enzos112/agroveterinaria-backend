@@ -14,6 +14,7 @@ import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.ProductoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -241,21 +243,18 @@ public class ProductoServiceImpl implements ProductoService {
                 + ". No se puede vender a S/ " + variante.getPrecioVentaPublico() + ".");
     }
 
+    /** Por parte del nombre o por el código de barras completo. */
     @Override
-    public List<ProductoResponseDTO> listarTodos() {
-        return productoRepository.findAll().stream().map(this::mapToDTO).collect(Collectors.toList());
-    }
-
-    @Override
+    @Transactional(readOnly = true)
     public List<ProductoResponseDTO> buscarPorNombre(String termino) {
-        return productoRepository.findByNombreContainingIgnoreCase(termino).stream()
-                .map(this::mapToDTO).collect(Collectors.toList());
+        return mapToDTO(productoRepository.findByNombreContainingIgnoreCaseOrCodigoBarrasOrderByNombreAscIdAsc(termino, termino.trim()));
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<ProductoResponseDTO> listarPaginado(Pageable pageable) {
-        return productoRepository.findAll(pageable)
-                .map(this::mapToDTO);
+        Page<Producto> pagina = productoRepository.findAll(pageable);
+        return new PageImpl<>(mapToDTO(pagina.getContent()), pageable, pagina.getTotalElements());
     }
 
     @Override
@@ -320,6 +319,21 @@ public class ProductoServiceImpl implements ProductoService {
     }
 
     private ProductoResponseDTO mapToDTO(Producto entidad) {
+        return mapToDTO(List.of(entidad)).getFirst();
+    }
+
+    /** Trae de una vez las presentaciones, lotes y costos de todos: de uno en uno serían varias consultas por producto. */
+    private List<ProductoResponseDTO> mapToDTO(List<Producto> productos) {
+        List<VarianteProducto> variantes = varianteRepository.findByProductoIdInOrderById(productos.stream().map(Producto::getId).toList());
+        Map<Long, List<VarianteProducto>> porProducto = variantes.stream().collect(Collectors.groupingBy(v -> v.getProducto().getId()));
+        Map<Long, List<LoteProducto>> lotes = loteRepository.conStock(variantes.stream().map(VarianteProducto::getId).toList()).stream()
+                .collect(Collectors.groupingBy(l -> l.getVariante().getId()));
+        Map<Long, BigDecimal> minimos = inventarioService.preciosMinimos(variantes);
+        return productos.stream().map(p -> mapToDTO(p, porProducto.getOrDefault(p.getId(), List.of()), lotes, minimos)).toList();
+    }
+
+    private ProductoResponseDTO mapToDTO(Producto entidad, List<VarianteProducto> variantes,
+                                         Map<Long, List<LoteProducto>> lotes, Map<Long, BigDecimal> minimos) {
         ProductoResponseDTO dto = new ProductoResponseDTO();
         dto.setId(entidad.getId());
         dto.setNombre(entidad.getNombre());
@@ -347,9 +361,8 @@ public class ProductoServiceImpl implements ProductoService {
             dto.setProveedorId(entidad.getProveedor().getId());
         }
 
-        List<VarianteProducto> variantes = varianteRepository.findByProductoId(entidad.getId());
         List<VarianteResponseDTO> variantesDTO = variantes.stream()
-                .map(this::mapVarianteToDTO)
+                .map(v -> mapVarianteToDTO(v, lotes.getOrDefault(v.getId(), List.of()), minimos.get(v.getId())))
                 .collect(Collectors.toList());
 
         dto.setPresentaciones(variantesDTO);
@@ -362,7 +375,7 @@ public class ProductoServiceImpl implements ProductoService {
         return dto;
     }
 
-    private VarianteResponseDTO mapVarianteToDTO(VarianteProducto v) {
+    private VarianteResponseDTO mapVarianteToDTO(VarianteProducto v, List<LoteProducto> lotes, BigDecimal minimo) {
         VarianteResponseDTO dto = new VarianteResponseDTO();
         dto.setId(v.getId());
         String marca = v.getProducto().getMarca() != null ? " - " + v.getProducto().getMarca().getNombre() : "";
@@ -372,11 +385,10 @@ public class ProductoServiceImpl implements ProductoService {
         dto.setStockMinimoAlerta(v.getStockMinimoAlerta());
         dto.setPrecioMayorista(v.getPrecioVentaMayorista());
         dto.setPrecioVenta(v.getPrecioVentaPublico());
-        dto.setPrecioMinimo(inventarioService.precioMinimo(v));
+        dto.setPrecioMinimo(minimo);
         dto.setUnidad(v.getUnidadMedida());
         dto.setSePuedeAbrir(v.isSePuedeAbrir());
 
-        List<LoteProducto> lotes = loteRepository.conStock(v.getId());
         LocalDate hoy = LocalDate.now();
         BigDecimal vendible = BigDecimal.ZERO, vencido = BigDecimal.ZERO;
         for (LoteProducto lote : lotes) {

@@ -24,9 +24,6 @@ public class Producto {
     @Column(columnDefinition = "TEXT")
     private String descripcion;
 
-    @Column(length = 50)
-    private String codigoBarra;
-
     // --- PRECIOS Y STOCK PRINCIPAL ---
 
     @NotNull(message = "El precio de compra es obligatorio")

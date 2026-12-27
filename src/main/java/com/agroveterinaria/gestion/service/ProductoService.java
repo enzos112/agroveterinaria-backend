@@ -21,8 +21,6 @@ public interface ProductoService {
     ProductoResponseDTO actualizarVariante(Long id, CrearVarianteDTO dto);
     ProductoResponseDTO venderSuelto(Long id, VenderSueltoDTO dto);
 
-    List<ProductoResponseDTO> listarTodos();
-
     List<ProductoResponseDTO> buscarPorNombre(String termino);
 
     ProductoResponseDTO abrirUnidad(Long varianteId);
