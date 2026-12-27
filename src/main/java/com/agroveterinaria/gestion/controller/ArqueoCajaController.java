@@ -1,7 +1,10 @@
 package com.agroveterinaria.gestion.controller;
 
+import com.agroveterinaria.gestion.dto.request.AperturaCajaDTO;
+import com.agroveterinaria.gestion.dto.request.CierreCajaDTO;
 import com.agroveterinaria.gestion.model.ArqueoCaja;
 import com.agroveterinaria.gestion.service.ArqueoCajaService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -21,12 +24,12 @@ public class ArqueoCajaController {
     }
 
     @PostMapping("/abrir")
-    public ResponseEntity<ArqueoCaja> abrir(@RequestBody ArqueoCaja arqueo) {
-        return ResponseEntity.ok(arqueoCajaService.abrirCaja(arqueo));
+    public ResponseEntity<ArqueoCaja> abrir(@Valid @RequestBody AperturaCajaDTO dto) {
+        return ResponseEntity.ok(arqueoCajaService.abrirCaja(dto));
     }
 
     @PostMapping("/cerrar")
-    public ResponseEntity<ArqueoCaja> cerrar(@RequestBody ArqueoCaja arqueo) {
-        return ResponseEntity.ok(arqueoCajaService.cerrarCaja(arqueo));
+    public ResponseEntity<ArqueoCaja> cerrar(@Valid @RequestBody CierreCajaDTO dto) {
+        return ResponseEntity.ok(arqueoCajaService.cerrarCaja(dto));
     }
 }

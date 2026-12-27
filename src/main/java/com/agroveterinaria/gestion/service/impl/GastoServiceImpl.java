@@ -1,5 +1,6 @@
 package com.agroveterinaria.gestion.service.impl;
 
+import com.agroveterinaria.gestion.dto.request.CrearGastoDTO;
 import com.agroveterinaria.gestion.model.ArqueoCaja;
 import com.agroveterinaria.gestion.model.Gasto;
 import com.agroveterinaria.gestion.model.Usuario;
@@ -12,8 +13,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -26,37 +25,35 @@ public class GastoServiceImpl implements GastoService {
 
     @Override
     @Transactional
-    public Gasto registrarGasto(Gasto gasto) {
+    public Gasto registrarGasto(CrearGastoDTO dto) {
         // 1. Obtener usuario del contexto de seguridad (JWT)
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
         Usuario usuario = usuarioRepository.findByNombreUsuario(username)
                 .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-        gasto.setUsuario(usuario);
 
         // 2. Validar que la caja esté abierta
         ArqueoCaja cajaAbierta = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
-                .orElseThrow(() -> new RuntimeException("Error: No se puede registrar un gasto sin abrir caja."));
+                .orElseThrow(() -> new IllegalArgumentException("No se puede registrar un gasto sin abrir caja."));
 
         // 3. Descontar del efectivo de la caja abierta
-        BigDecimal montoGasto = BigDecimal.valueOf(gasto.getMonto());
-        if (cajaAbierta.getSaldoEsperadoEfectivo().compareTo(montoGasto) < 0) {
-            throw new RuntimeException("Saldo insuficiente en caja para cubrir este gasto.");
+        if (cajaAbierta.getSaldoEsperadoEfectivo().compareTo(dto.getMonto()) < 0) {
+            throw new IllegalArgumentException("Saldo insuficiente en caja para cubrir este gasto.");
         }
 
-        cajaAbierta.setSaldoEsperadoEfectivo(cajaAbierta.getSaldoEsperadoEfectivo().subtract(montoGasto));
+        cajaAbierta.setSaldoEsperadoEfectivo(cajaAbierta.getSaldoEsperadoEfectivo().subtract(dto.getMonto()));
         arqueoCajaRepository.save(cajaAbierta);
 
         // 4. Guardar gasto
+        Gasto gasto = new Gasto();
+        gasto.setDescripcion(dto.getDescripcion());
+        gasto.setMonto(dto.getMonto());
+        gasto.setCategoria(dto.getCategoria() != null ? dto.getCategoria() : Gasto.CategoriaGasto.OTROS);
+        gasto.setUsuario(usuario);
         return gastoRepository.save(gasto);
     }
 
     @Override
     public List<Gasto> listarGastosRecientes() {
         return gastoRepository.findByOrderByFechaDesc();
-    }
-
-    @Override
-    public BigDecimal obtenerTotalGastosEnRango(LocalDateTime inicio, LocalDateTime fin) {
-        return gastoRepository.sumarGastosEntre(inicio, fin);
     }
 }

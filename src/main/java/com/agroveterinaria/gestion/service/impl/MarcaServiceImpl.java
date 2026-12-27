@@ -32,8 +32,12 @@ public class MarcaServiceImpl implements MarcaService {
     @Override
     @Transactional
     public MarcaResponseDTO crear(CrearMarcaDTO dto) {
+        String nombreUpper = dto.getNombre().toUpperCase();
+        if (marcaRepository.existsByNombre(nombreUpper)) {
+            throw new IllegalArgumentException("La marca '" + nombreUpper + "' ya existe.");
+        }
         Marca marca = new Marca();
-        marca.setNombre(dto.getNombre().toUpperCase());
+        marca.setNombre(nombreUpper);
         return mapToDTO(marcaRepository.save(marca));
     }
 
@@ -42,7 +46,11 @@ public class MarcaServiceImpl implements MarcaService {
     public MarcaResponseDTO actualizar(Long id, CrearMarcaDTO dto) {
         Marca marca = marcaRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Marca no encontrada"));
-        marca.setNombre(dto.getNombre().toUpperCase());
+        String nombreUpper = dto.getNombre().toUpperCase();
+        if (marcaRepository.existsByNombreAndIdNot(nombreUpper, id)) {
+            throw new IllegalArgumentException("Ya existe otra marca con este nombre.");
+        }
+        marca.setNombre(nombreUpper);
         return mapToDTO(marcaRepository.save(marca));
     }
 

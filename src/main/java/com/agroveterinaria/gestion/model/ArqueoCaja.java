@@ -54,6 +54,17 @@ public class ArqueoCaja {
     @Column(nullable = false)
     private EstadoCaja estado;
 
+    /** TRUE solo mientras está abierta y vacío al cerrar: por ser único, la base no admite dos cajas abiertas. */
+    @JsonIgnore
+    @Column(unique = true)
+    private Boolean abierta;
+
+    @PrePersist
+    @PreUpdate
+    void marcarAbierta() {
+        abierta = estado == EstadoCaja.ABIERTA ? true : null;
+    }
+
     /** El efectivo va al cajón; todo lo demás, al saldo digital. */
     public void cobrar(PagoVenta.MetodoPago metodo, BigDecimal monto) {
         if (metodo == PagoVenta.MetodoPago.EFECTIVO) {

@@ -46,7 +46,7 @@ public class ReporteServiceImpl implements ReporteService {
         List<LineaVendida> lineas = detalleVentaRepository.vendidoEntre(inicio, fin);
         List<GastoHecho> gastos = gastoRepository.findByFechaGreaterThanEqualAndFechaLessThanOrderByFecha(inicio, fin).stream()
                 .map(g -> new GastoHecho(g.getFecha(), g.getDescripcion(), g.getCategoria() != null ? g.getCategoria() : CategoriaGasto.OTROS,
-                        BigDecimal.valueOf(g.getMonto()).setScale(2, RoundingMode.HALF_UP)))
+                        g.getMonto().setScale(2, RoundingMode.HALF_UP)))
                 .toList();
         boolean porMes = ChronoUnit.DAYS.between(desde, hasta) >= MAX_DIAS;
 

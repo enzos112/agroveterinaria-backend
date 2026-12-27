@@ -33,17 +33,20 @@ public class ClienteController {
 
     @PostMapping
     public ResponseEntity<Cliente> registrar(@Valid @RequestBody CrearClienteDTO dto) {
+        return ResponseEntity.ok(clienteService.guardar(aCliente(dto)));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Cliente> actualizar(@PathVariable Long id, @Valid @RequestBody CrearClienteDTO dto) {
+        return ResponseEntity.ok(clienteService.actualizar(id, aCliente(dto)));
+    }
+
+    private static Cliente aCliente(CrearClienteDTO dto) {
         Cliente cliente = new Cliente();
         cliente.setNombreCompleto(dto.getNombreCompleto());
         cliente.setTelefono(dto.getTelefono());
         cliente.setLimiteCredito(dto.getLimiteCredito());
-
-        return ResponseEntity.ok(clienteService.guardar(cliente));
-    }
-
-    @PutMapping("/{id}")
-    public ResponseEntity<Cliente> actualizar(@PathVariable Long id, @RequestBody Cliente cliente) {
-        return ResponseEntity.ok(clienteService.actualizar(id, cliente));
+        return cliente;
     }
 
     @GetMapping("/{id}/ventas-pendientes")

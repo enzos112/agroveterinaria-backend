@@ -2,6 +2,7 @@ package com.agroveterinaria.gestion.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -16,8 +17,8 @@ public class Gasto {
     @Column(nullable = false)
     private String descripcion;
 
-    @Column(nullable = false)
-    private Double monto;
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal monto;
 
     private LocalDateTime fecha;
 

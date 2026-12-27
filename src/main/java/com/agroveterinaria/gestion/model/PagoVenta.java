@@ -31,6 +31,12 @@ public class PagoVenta {
     private MetodoPago metodoPago;
 
     public enum MetodoPago {
-        EFECTIVO, YAPE, PLIN, TRANSFERENCIA, CREDITO_DEVOLUCION
+        EFECTIVO, YAPE, PLIN, TRANSFERENCIA, CREDITO_DEVOLUCION;
+
+        public void validarCobro() {
+            if (this == CREDITO_DEVOLUCION) {
+                throw new IllegalArgumentException("Cobra en efectivo, Yape, Plin o transferencia.");
+            }
+        }
     }
 }

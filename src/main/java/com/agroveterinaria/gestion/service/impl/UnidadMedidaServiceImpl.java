@@ -32,8 +32,12 @@ public class UnidadMedidaServiceImpl implements UnidadMedidaService {
     @Override
     @Transactional
     public UnidadMedidaResponseDTO crear(CrearUnidadDTO dto) {
+        String nombreUpper = dto.getNombre().toUpperCase();
+        if (unidadRepository.existsByNombre(nombreUpper)) {
+            throw new IllegalArgumentException("La unidad '" + nombreUpper + "' ya existe.");
+        }
         UnidadMedida unidad = new UnidadMedida();
-        unidad.setNombre(dto.getNombre().toUpperCase());
+        unidad.setNombre(nombreUpper);
         unidad.setAbreviatura(dto.getAbreviatura().toUpperCase());
         return mapToDTO(unidadRepository.save(unidad));
     }
@@ -43,7 +47,11 @@ public class UnidadMedidaServiceImpl implements UnidadMedidaService {
     public UnidadMedidaResponseDTO actualizar(Long id, CrearUnidadDTO dto) {
         UnidadMedida unidad = unidadRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Unidad no encontrada"));
-        unidad.setNombre(dto.getNombre().toUpperCase());
+        String nombreUpper = dto.getNombre().toUpperCase();
+        if (unidadRepository.existsByNombreAndIdNot(nombreUpper, id)) {
+            throw new IllegalArgumentException("Ya existe otra unidad con este nombre.");
+        }
+        unidad.setNombre(nombreUpper);
         unidad.setAbreviatura(dto.getAbreviatura().toUpperCase());
         return mapToDTO(unidadRepository.save(unidad));
     }

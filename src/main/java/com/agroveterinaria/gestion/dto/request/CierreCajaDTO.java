@@ -6,9 +6,10 @@ import java.math.BigDecimal;
 
 @Data
 public class CierreCajaDTO {
-    @NotNull
-    @PositiveOrZero(message = "El monto contado no puede ser negativo")
-    private BigDecimal efectivoContadoPorUsuario;
+    @NotNull(message = "El efectivo contado es obligatorio")
+    @PositiveOrZero(message = "El efectivo contado no puede ser negativo")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo en el efectivo contado")
+    private BigDecimal saldoRealEfectivo;
 
-    private String justificacion;
+    private String justificacionDiferencia; // obligatoria si hay diferencia
 }

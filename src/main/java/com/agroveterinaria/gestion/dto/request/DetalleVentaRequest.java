@@ -15,14 +15,16 @@ public class DetalleVentaRequest {
     @NotNull(message = "El tipo de item es obligatorio (PRODUCTO o SERVICIO)")
     private TipoItem tipoItem;
 
-    @NotNull
+    @NotNull(message = "La cantidad es obligatoria")
     @Positive(message = "La cantidad debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo en la cantidad")
     private BigDecimal cantidad;
 
-    @NotNull
+    @NotNull(message = "El precio es obligatorio")
     @PositiveOrZero(message = "El precio no puede ser negativo")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo en el precio")
     private BigDecimal precioUnitarioPactado;
 
-    @NotNull
+    @NotNull(message = "El tipo de precio es obligatorio")
     private TipoPrecio tipoPrecio;
 }

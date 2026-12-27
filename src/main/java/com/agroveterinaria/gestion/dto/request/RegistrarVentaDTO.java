@@ -12,10 +12,10 @@ public class RegistrarVentaDTO {
     private Long clienteId;
 
     @NotNull(message = "El monto total es obligatorio")
-    @PositiveOrZero
+    @PositiveOrZero(message = "El monto total no puede ser negativo")
     private BigDecimal montoTotal;
 
-    @PositiveOrZero
+    @PositiveOrZero(message = "El descuento no puede ser negativo")
     private BigDecimal descuentoGlobal;
 
     @NotEmpty(message = "La venta debe tener al menos un producto o servicio")

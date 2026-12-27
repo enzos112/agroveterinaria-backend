@@ -40,6 +40,9 @@ public class ClienteServiceImpl implements ClienteService {
         if (cliente.getDeudaActual() == null) {
             cliente.setDeudaActual(BigDecimal.ZERO);
         }
+        if (cliente.getLimiteCredito() == null) {
+            cliente.setLimiteCredito(BigDecimal.ZERO);
+        }
         validarLimite(BigDecimal.ZERO, cliente.getLimiteCredito());
         return clienteRepository.save(cliente);
     }
@@ -50,10 +53,12 @@ public class ClienteServiceImpl implements ClienteService {
         Cliente clienteExistente = clienteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
 
-        validarLimite(clienteExistente.getLimiteCredito(), datos.getLimiteCredito());
+        if (datos.getLimiteCredito() != null) {
+            validarLimite(clienteExistente.getLimiteCredito(), datos.getLimiteCredito());
+            clienteExistente.setLimiteCredito(datos.getLimiteCredito());
+        }
         clienteExistente.setNombreCompleto(datos.getNombreCompleto());
         clienteExistente.setTelefono(datos.getTelefono());
-        clienteExistente.setLimiteCredito(datos.getLimiteCredito());
 
         return clienteRepository.save(clienteExistente);
     }
@@ -75,6 +80,7 @@ public class ClienteServiceImpl implements ClienteService {
     @Override
     @Transactional
     public Cliente registrarAbono(Long id, AbonoDTO dto) {
+        dto.getMetodoPago().validarCobro();
         Cliente cliente = clienteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Cliente no encontrado"));
         ArqueoCaja caja = arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
@@ -111,8 +117,7 @@ public class ClienteServiceImpl implements ClienteService {
         boolean esAdmin = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         BigDecimal antes = actual != null ? actual : BigDecimal.ZERO;
-        BigDecimal despues = nuevo != null ? nuevo : BigDecimal.ZERO;
-        if (!esAdmin && antes.compareTo(despues) != 0) {
+        if (!esAdmin && antes.compareTo(nuevo) != 0) {
             throw new IllegalArgumentException("Solo el administrador puede cambiar el límite de crédito.");
         }
     }

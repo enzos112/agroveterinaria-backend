@@ -7,9 +7,9 @@ import java.math.BigDecimal;
 @Data
 public class CrearClienteDTO {
 
-    @NotBlank(message = "El nombre del cliente es obligatorio")
-    @Size(min = 3, max = 100, message = "El nombre debe tener entre 3 y 100 caracteres")
-    @Pattern(regexp = "^[a-zA-ZñÑáéíóúÁÉÍÓÚ ]+$", message = "El nombre solo puede contener letras y espacios")
+    @NotNull(message = "El nombre del cliente es obligatorio")
+    @Pattern(regexp = "^(?=.*[a-zA-ZñÑáéíóúüÁÉÍÓÚÜ])[a-zA-ZñÑáéíóúüÁÉÍÓÚÜ0-9 .,&'/()-]{3,100}$",
+            message = "El nombre debe tener de 3 a 100 caracteres y al menos una letra; solo acepta letras, números, espacios y . , & ' - / ( )")
     private String nombreCompleto;
 
     @Pattern(regexp = "^(?!.*(\\d)\\1{3})9\\d{8}$",
@@ -17,6 +17,6 @@ public class CrearClienteDTO {
     private String telefono;
 
     @PositiveOrZero(message = "El límite de crédito no puede ser negativo")
-    @Max(value = 5000, message = "Por seguridad, el crédito inicial no puede superar los S/ 5,000")
+    @Max(value = 5000, message = "Por seguridad, el límite de crédito no puede superar los S/ 5,000")
     private BigDecimal limiteCredito;
 }

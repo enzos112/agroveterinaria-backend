@@ -28,10 +28,14 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class VentaServiceImpl implements VentaService {
+
+    private static final Set<VarianteProducto.UnidadMedida> CON_DECIMALES = Set.of(VarianteProducto.UnidadMedida.KG,
+            VarianteProducto.UnidadMedida.LITRO, VarianteProducto.UnidadMedida.ML, VarianteProducto.UnidadMedida.METRO);
 
     private final VentaRepository ventaRepository;
     private final DetalleVentaRepository detalleVentaRepository;
@@ -39,6 +43,7 @@ public class VentaServiceImpl implements VentaService {
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
     private final VarianteProductoRepository varianteRepository;
+    private final LoteProductoRepository loteRepository;
     private final InventarioService inventarioService;
     private final ServicioRepository servicioRepository;
     private final ArqueoCajaRepository arqueoCajaRepository;
@@ -58,6 +63,7 @@ public class VentaServiceImpl implements VentaService {
         venta.setMontoDescuentoGlobal(dto.getDescuentoGlobal());
 
         validarTotal(dto);
+        dto.getPagos().forEach(p -> p.getMetodoPago().validarCobro());
         BigDecimal totalPagado = dto.getPagos().stream()
                 .map(PagoVentaRequest::getMonto)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -85,9 +91,11 @@ public class VentaServiceImpl implements VentaService {
             detalle.setTipoPrecioAplicado(item.getTipoPrecio());
 
             if (item.getTipoItem() == DetalleVenta.TipoItem.PRODUCTO) {
+                if (item.getVarianteId() == null) throw new IllegalArgumentException("Falta elegir el producto de una línea de la venta.");
                 VarianteProducto variante = varianteRepository.findById(item.getVarianteId())
                         .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
                 detalle.setVariante(variante);
+                validarFraccion(detalle);
 
                 BigDecimal minimo = inventarioService.precioMinimo(variante);
                 if (item.getPrecioUnitarioPactado().compareTo(minimo) < 0) {
@@ -100,6 +108,7 @@ public class VentaServiceImpl implements VentaService {
                 inventarioService.vender(detalle);
 
             } else {
+                if (item.getServicioId() == null) throw new IllegalArgumentException("Falta elegir el servicio de una línea de la venta.");
                 Servicio servicio = servicioRepository.findById(item.getServicioId())
                         .orElseThrow(() -> new RuntimeException("Servicio no encontrado"));
                 detalle.setServicio(servicio);
@@ -288,6 +297,20 @@ public class VentaServiceImpl implements VentaService {
         if (suma.compareTo(dto.getMontoTotal()) != 0) {
             throw new IllegalArgumentException("El total no coincide con los productos: deben ser S/ " + suma + ".");
         }
+    }
+
+    /** Igual que en pantalla: con decimales si la unidad lo permite o si lo que queda sin vencer ya está fraccionado. */
+    private void validarFraccion(DetalleVenta detalle) {
+        VarianteProducto variante = detalle.getVariante();
+        if (esEntero(detalle.getCantidad()) || CON_DECIMALES.contains(variante.getUnidadMedida())) return;
+        LocalDate hoy = LocalDate.now();
+        BigDecimal stock = loteRepository.conStock(variante.getId()).stream().filter(l -> !l.vencido(hoy))
+                .map(LoteProducto::getStockActual).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (esEntero(stock)) throw new IllegalArgumentException(nombre(detalle) + " se vende por unidades enteras.");
+    }
+
+    private static boolean esEntero(BigDecimal cantidad) {
+        return cantidad.stripTrailingZeros().scale() <= 0;
     }
 
     private BigDecimal subtotal(DetalleVentaRequest item) {

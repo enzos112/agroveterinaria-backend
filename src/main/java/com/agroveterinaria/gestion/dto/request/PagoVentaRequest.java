@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 public class PagoVentaRequest {
     @NotNull(message = "El monto es obligatorio")
     @Positive(message = "El monto del pago debe ser positivo")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo en el pago")
     private BigDecimal monto;
 
     @NotNull(message = "El método de pago es obligatorio")
