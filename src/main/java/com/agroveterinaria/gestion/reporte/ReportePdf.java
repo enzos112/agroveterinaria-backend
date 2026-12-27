@@ -44,10 +44,10 @@ public class ReportePdf extends PdfBase {
         Resumen s = r.resumen();
         boolean pierde = s.gananciaNeta().signum() < 0;
         PdfPTable t = tabla(1, 1, 1, 1);
-        tarjeta(t, "Vendiste", soles(s.ventas()), s.cantidadVentas() + (s.cantidadVentas() == 1 ? " venta" : " ventas"), VERDE, TEXTO);
-        tarjeta(t, "Ganancia bruta", soles(s.gananciaBruta()), porcentaje(s.margen()) + " de lo vendido", MENTA, TEXTO);
-        tarjeta(t, "Gastos y fletes", soles(s.gastos().add(s.fletes())), r.gastos().size() + (r.gastos().size() == 1 ? " gasto" : " gastos"), SOL, TEXTO);
-        tarjeta(t, nombreNeta(r), soles(s.gananciaNeta()), "Después de costos y gastos", pierde ? ROJO : BOSQUE, pierde ? ROJO : VERDE);
+        tarjeta(t, "Vendiste", soles(s.ventas()), s.cantidadVentas() + (s.cantidadVentas() == 1 ? " venta" : " ventas"), TEXTO);
+        tarjeta(t, "Ganancia bruta", soles(s.gananciaBruta()), porcentaje(s.margen()) + " de lo vendido", TEXTO);
+        tarjeta(t, "Gastos y fletes", soles(s.gastos().add(s.fletes())), r.gastos().size() + (r.gastos().size() == 1 ? " gasto" : " gastos"), TEXTO);
+        tarjeta(t, nombreNeta(r), soles(s.gananciaNeta()), "Después de costos y gastos", pierde ? ROJO : VERDE);
         t.setSpacingAfter(6);
         doc.add(t);
     }
@@ -58,10 +58,10 @@ public class ReportePdf extends PdfBase {
         PdfPTable t = tabla(4, 1.3f);
         renglon(t, "Ventas", s.ventas(), Color.WHITE, TEXTO, false);
         renglon(t, "Menos: costo de lo vendido", s.costo().negate(), Color.WHITE, TEXTO, false);
-        renglon(t, "Ganancia bruta", s.gananciaBruta(), MENTA_SUAVE, BOSQUE, true);
+        renglon(t, "Ganancia bruta", s.gananciaBruta(), HOJA, OLIVO, true);
         renglon(t, "Menos: gastos", s.gastos().negate(), Color.WHITE, TEXTO, false);
         renglon(t, "Menos: fletes de compras", s.fletes().negate(), Color.WHITE, TEXTO, false);
-        renglon(t, nombreNeta(r), s.gananciaNeta(), s.gananciaNeta().signum() < 0 ? ROJO : BOSQUE, Color.WHITE, true);
+        renglon(t, nombreNeta(r), s.gananciaNeta(), s.gananciaNeta().signum() < 0 ? ROJO : OLIVO, Color.WHITE, true);
         doc.add(t);
     }
 

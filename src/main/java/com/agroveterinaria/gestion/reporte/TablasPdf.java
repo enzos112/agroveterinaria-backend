@@ -20,7 +20,6 @@ import static com.agroveterinaria.gestion.reporte.Estilo.*;
 /** Hoja A4 echada, porque las tablas tienen muchas columnas. */
 public class TablasPdf extends PdfBase {
 
-    private static final Color[] FRANJAS = {VERDE, MENTA, SOL, BOSQUE, MUSGO};
     private static final float RELLENO = 3.5f;
     private static final float LETRA_MAXIMA = 8.5f, LETRA_COMODA = 7, LETRA_MINIMA = 5.5f;
 
@@ -38,7 +37,7 @@ public class TablasPdf extends PdfBase {
         PdfPTable tarjetas = tabla(iguales);
         for (int i = 0; i < iguales.length; i++) {
             Tarjeta t = r.tarjetas().get(i);
-            tarjeta(tarjetas, t.titulo(), mostrar(t.valor(), t.formato()), t.detalle(), FRANJAS[i], TEXTO);
+            tarjeta(tarjetas, t.titulo(), mostrar(t.valor(), t.formato()), t.detalle(), TEXTO);
         }
         doc.add(tarjetas);
         if (r.notas() != null) nota(r.notas());
@@ -66,11 +65,11 @@ public class TablasPdf extends PdfBase {
         t.setTotalWidth(minimos);
         t.setLockedWidth(true);
         List<Columna> columnas = s.columnas();
-        for (Columna c : columnas) t.addCell(ajustar(celda(c.titulo(), letra(tamano, true, Color.WHITE), BOSQUE, lado(c))));
+        for (Columna c : columnas) t.addCell(ajustar(celda(c.titulo(), letra(tamano, true, Color.WHITE), OLIVO, lado(c))));
         t.setHeaderRows(1);
         for (int n = 0; n < s.filas().size(); n++) {
             for (int i = 0; i < minimos.length; i++) {
-                t.addCell(conLinea(dato(s.filas().get(n).get(i), columnas.get(i), tamano, n % 2 == 1 ? MARFIL : Color.WHITE)));
+                t.addCell(conLinea(dato(s.filas().get(n).get(i), columnas.get(i), tamano, n % 2 == 1 ? PIEDRA : Color.WHITE)));
             }
         }
         float altura = 50;
@@ -83,10 +82,10 @@ public class TablasPdf extends PdfBase {
         for (int i = 0; i < minimos.length; i++) {
             Object valor = s.total().get(i);
             PdfPCell c = ajustar(celda(i == 0 ? "Total" : valor == null ? "" : mostrar(valor, columnas.get(i).formato()),
-                    letra(tamano, true, BOSQUE), MENTA_SUAVE, i == 0 ? Element.ALIGN_LEFT : lado(columnas.get(i))));
+                    letra(tamano, true, OLIVO), HOJA, i == 0 ? Element.ALIGN_LEFT : lado(columnas.get(i))));
             c.setBorder(Rectangle.TOP);
             c.setBorderWidthTop(1.2f);
-            c.setBorderColorTop(BOSQUE);
+            c.setBorderColorTop(OLIVO);
             t.addCell(c);
         }
         doc.add(t);
