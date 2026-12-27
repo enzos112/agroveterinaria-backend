@@ -169,6 +169,11 @@ public class VentaServiceImpl implements VentaService {
         if (dto.getCantidad().compareTo(detalle.restante()) > 0) {
             throw new IllegalArgumentException("Solo quedan " + detalle.restante().stripTrailingZeros().toPlainString() + " por devolver.");
         }
+        // Igual que en pantalla: solo se devuelve una fracción si la venta fue en fracciones
+        if (detalle.getVariante() != null && !CON_DECIMALES.contains(detalle.getVariante().getUnidadMedida())
+                && !esEntero(dto.getCantidad()) && esEntero(detalle.getCantidad())) {
+            throw new IllegalArgumentException(nombre(detalle) + " se devuelve por unidades enteras.");
+        }
         BigDecimal quedan = venta.getDetalles().stream().map(DetalleVenta::restante).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (quedan.compareTo(dto.getCantidad()) == 0) return anular(id, dto.getMotivo());
 

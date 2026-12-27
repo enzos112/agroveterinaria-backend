@@ -8,12 +8,12 @@ import lombok.Data;
 public class ActualizarUsuarioDTO {
 
     @NotBlank(message = "El nombre es obligatorio")
-    @Size(max = 100)
+    @Size(max = 100, message = "El nombre puede tener 100 letras como máximo")
     private String nombreCompleto;
 
     @NotNull(message = "El rol es obligatorio")
     private Rol rol;
 
-    @NotNull
+    @NotNull(message = "Falta indicar si el usuario está activo")
     private Boolean activo;
 }

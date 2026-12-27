@@ -8,7 +8,7 @@ import java.math.BigDecimal;
 @Data
 public class DevolverProductoDTO {
 
-    @NotNull
+    @NotNull(message = "Falta elegir el producto a devolver")
     private Long detalleId;
 
     @NotNull(message = "La cantidad es obligatoria")
@@ -17,7 +17,7 @@ public class DevolverProductoDTO {
     private BigDecimal cantidad;
 
     /** Lo ya devuelto que mostraba la pantalla: evita devolver dos veces si se repite el envío. */
-    @NotNull
+    @NotNull(message = "Falta lo ya devuelto que mostraba la pantalla")
     private BigDecimal devueltaVista;
 
     @NotBlank(message = "El motivo es obligatorio")

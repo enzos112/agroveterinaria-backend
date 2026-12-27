@@ -16,7 +16,7 @@ public class AgregarStockLoteDTO {
     @Future(message = "La fecha de vencimiento debe ser futura")
     private LocalDate fechaVencimiento;
 
-    @NotNull
+    @NotNull(message = "La cantidad es obligatoria")
     @Positive(message = "La cantidad debe ser mayor a 0")
     @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal cantidad;

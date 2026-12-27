@@ -10,14 +10,14 @@ import java.math.BigDecimal;
 public class EnvaseDTO {
 
     @NotBlank(message = "Falta el nombre del saco o la caja")
-    @Size(max = 100)
+    @Size(max = 100, message = "El nombre puede tener 100 letras como máximo")
     private String nombre;
 
-    @NotNull
+    @NotNull(message = "Falta cuánto trae")
     @DecimalMin(value = "1", inclusive = false, message = "Debe traer más de 1")
     private BigDecimal contenido;
 
-    @NotNull
+    @NotNull(message = "El precio de venta es obligatorio")
     @DecimalMin(value = "0.10", message = "El precio de venta debe ser desde 0.10")
     private BigDecimal precioVenta;
 }

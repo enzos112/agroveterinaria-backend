@@ -16,7 +16,7 @@ public class CrearUsuarioDTO {
     private String contrasena;
 
     @NotBlank(message = "El nombre es obligatorio")
-    @Size(max = 100)
+    @Size(max = 100, message = "El nombre puede tener 100 letras como máximo")
     private String nombreCompleto;
 
     @NotNull(message = "El rol es obligatorio")

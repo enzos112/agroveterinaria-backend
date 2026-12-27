@@ -247,6 +247,13 @@ class CajaYGastosTests {
         }
     }
 
+    @Test
+    void losMensajesLleganSinElNombreInternoDelCampo() throws Exception {
+        pedir(HttpMethod.POST, "/api/productos", admin, "{\"nombre\":\"AB\",\"tieneVencimiento\":false,\"categoriaId\":1,\"marcaId\":1,\"unidadMedidaId\":1,\"precioCompra\":5,\"precioVenta\":0}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("El nombre del producto debe tener entre 3 y 100 letras. El precio de venta debe ser mayor a 0."));
+    }
+
     /** Fallas que ninguna ruta real provoca: se mira qué responde el manejador que Spring elegiría. */
     @Test
     void loInesperadoEs500YLaEntidadInvalidaEs400() throws Exception {
@@ -291,7 +298,11 @@ class CajaYGastosTests {
         abrir("0").andExpect(status().isOk());
         vender(collar, "0.5", "YAPE").andExpect(status().isBadRequest()).andExpect(mensaje("unidades enteras"));
         assertMonto("20", stock(collar));
-        vender(collar, "2.00", "YAPE").andExpect(status().isOk());
+        String venta = texto(vender(collar, "2.00", "YAPE").andExpect(status().isOk()));
+        String ruta = "/api/ventas/" + JsonPath.read(venta, "$.id") + "/devolver";
+        String devolucion = "{\"detalleId\":" + JsonPath.read(venta, "$.productos[0].id") + ",\"cantidad\":%s,\"devueltaVista\":0,\"motivo\":\"No le quedó\"}";
+        pedir(HttpMethod.POST, ruta, admin, devolucion.formatted("0.5")).andExpect(status().isBadRequest()).andExpect(mensaje("unidades enteras"));
+        pedir(HttpMethod.POST, ruta, admin, devolucion.formatted("1")).andExpect(status().isOk());
         vender(kilo, "0.25", "YAPE").andExpect(status().isOk());
         vender(rollo, "0.5", "YAPE").andExpect(status().isOk()); // tenía 7.5: sí se fracciona
         vender(rollo, "0.5", "YAPE").andExpect(status().isBadRequest()); // ya quedó en 7

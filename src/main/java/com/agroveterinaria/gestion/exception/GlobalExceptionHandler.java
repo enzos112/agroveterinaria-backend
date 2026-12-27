@@ -13,7 +13,6 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.transaction.TransactionSystemException;
-import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -47,7 +46,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidationErrors(MethodArgumentNotValidException ex) {
-        return datosInvalidos(ex.getBindingResult().getAllErrors().stream().map(GlobalExceptionHandler::mensaje));
+        return datosInvalidos(ex.getBindingResult().getAllErrors().stream().map(ObjectError::getDefaultMessage));
     }
 
     // La entidad se revisa al guardar o recién al confirmar; en ese caso llega envuelta
@@ -55,27 +54,13 @@ public class GlobalExceptionHandler {
     public ProblemDetail handleEntidadInvalida(RuntimeException ex) {
         Throwable causa = ex instanceof TransactionSystemException t ? t.getMostSpecificCause() : ex;
         if (causa instanceof ConstraintViolationException c) {
-            return datosInvalidos(c.getConstraintViolations().stream().map(GlobalExceptionHandler::mensaje));
+            return datosInvalidos(c.getConstraintViolations().stream().map(ConstraintViolation::getMessage));
         }
         return handleGeneralException(ex);
     }
 
     private static ProblemDetail datosInvalidos(Stream<String> mensajes) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, mensajes.distinct().sorted().collect(Collectors.joining(". ", "", ".")));
-    }
-
-    private static String mensaje(ObjectError error) {
-        return error instanceof FieldError campo && error.contains(ConstraintViolation.class)
-                ? mensaje(error.unwrap(ConstraintViolation.class), campo.getField()) : error.getDefaultMessage();
-    }
-
-    private static String mensaje(ConstraintViolation<?> error) {
-        return mensaje(error, error.getPropertyPath().toString());
-    }
-
-    /** Sin mensaje propio sale uno genérico («no debe ser nulo») que no se entiende sin el nombre del campo. */
-    private static String mensaje(ConstraintViolation<?> error, String campo) {
-        return error.getMessageTemplate().startsWith("{") ? campo + ": " + error.getMessage() : error.getMessage();
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,

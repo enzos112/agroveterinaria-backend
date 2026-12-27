@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 @Data
 public class CrearProductoDTO {
     @NotBlank(message = "El nombre del producto es obligatorio")
-    @Size(min = 3, max = 100)
+    @Size(min = 3, max = 100, message = "El nombre del producto debe tener entre 3 y 100 letras")
     private String nombre;
 
     private String descripcion;
@@ -29,14 +29,14 @@ public class CrearProductoDTO {
     private Long proveedorId;
 
     @NotNull(message = "Precio Compra obligatorio")
-    @DecimalMin(value = "0.0", inclusive = false)
+    @DecimalMin(value = "0.0", inclusive = false, message = "El precio de compra debe ser mayor a 0")
     private BigDecimal precioCompra;
 
     @NotNull(message = "Precio Venta obligatorio")
-    @DecimalMin(value = "0.0", inclusive = false)
+    @DecimalMin(value = "0.0", inclusive = false, message = "El precio de venta debe ser mayor a 0")
     private BigDecimal precioVenta;
 
-    @Min(value = 0)
+    @Min(value = 0, message = "El stock mínimo no puede ser negativo")
     private Integer stockMinimo = 5;
 
     private String codigoBarras;

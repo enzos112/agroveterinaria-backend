@@ -12,11 +12,11 @@ public class CrearVarianteDTO {
     @NotBlank(message = "El nombre de la presentación es obligatorio (Ej: Saco 50kg)")
     private String nombreVariante;
 
-    @NotNull
+    @NotNull(message = "El precio de venta es obligatorio")
     @DecimalMin(value = "0.10", message = "El precio de venta debe ser mayor a 0.10")
     private BigDecimal precioVentaPublico;
 
-    @PositiveOrZero
+    @PositiveOrZero(message = "El precio por mayor no puede ser negativo")
     private BigDecimal precioVentaMayorista;
 
     private boolean sePuedeAbrir;
@@ -25,7 +25,7 @@ public class CrearVarianteDTO {
     @Positive(message = "El factor de conversión debe ser positivo")
     private BigDecimal factorConversion;
 
-    @NotNull
-    @PositiveOrZero
+    @NotNull(message = "El stock mínimo es obligatorio")
+    @PositiveOrZero(message = "El stock mínimo no puede ser negativo")
     private BigDecimal stockMinimoAlerta;
 }

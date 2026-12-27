@@ -17,7 +17,7 @@ public class CorregirLoteDTO {
     private BigDecimal cantidadReal;
 
     /** Lo que mostraba la pantalla: si cambió mientras tanto, la corrección se rechaza. */
-    @NotNull
+    @NotNull(message = "Falta la cantidad que mostraba la pantalla")
     private BigDecimal cantidadVista;
 
     @NotNull(message = "El motivo es obligatorio")
