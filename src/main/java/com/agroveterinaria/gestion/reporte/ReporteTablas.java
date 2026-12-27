@@ -22,9 +22,10 @@ public record ReporteTablas(String tipo, String titulo, LocalDate desde, LocalDa
 
         public static Seccion de(String titulo, String descripcion, String vacio, List<Columna> columnas,
                                  List<List<Object>> filas, String... sumadas) {
+            int estado = columnas.stream().map(Columna::formato).toList().indexOf(Formato.ESTADO);
             List<Object> total = null;
             if (!filas.isEmpty() && sumadas.length > 0) {
-                List<List<Object>> vigentes = filas.stream().filter(f -> !f.contains(ANULADA)).toList();
+                List<List<Object>> vigentes = filas.stream().filter(f -> estado < 0 || !ANULADA.equals(f.get(estado))).toList();
                 total = new ArrayList<>();
                 for (int i = 0; i < columnas.size(); i++) {
                     int columna = i;

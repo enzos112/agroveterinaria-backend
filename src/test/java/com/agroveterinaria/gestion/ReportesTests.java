@@ -141,6 +141,7 @@ class ReportesTests {
         String pantalla = pedir("/api/productos/buscar?termino=" + nombre.substring(1), admin).andReturn().getResponse().getContentAsString();
         assertEquals(250.10, ((Number) JsonPath.read(pantalla, "$[0].presentaciones[1].precioMinimo")).doubleValue());
         assertEquals("250.1", filas(r, "Stock por presentación", nombre).getLast().get(10).asText());
+        verificarArchivos("inventario", "");
     }
 
     @Test
@@ -185,6 +186,7 @@ class ReportesTests {
         assertCifra("2", tarjeta(r, "Ventas"));
         assertCifra("25", tarjeta(r, "Fiado por cobrar"));
         assertCifra("30", tarjeta(r, "Devuelto y anulado"));
+        assertCifra("30", total(r, "Devoluciones y anulaciones", "Monto"));
         assertCifra("75", total(r, "Ventas", "Total"));
         assertCifra("10", total(r, "Ventas", "Efectivo"));
         assertCifra("0", total(r, "Ventas", "Transferencia"));
@@ -298,6 +300,7 @@ class ReportesTests {
         List<JsonNode> suyas = filas(r, "Ventas por cobrar", cerca.getNombreCompleto());
         assertEquals(List.of("50.0", "30.0"), suyas.stream().map(f -> f.get(5).asText()).toList());
         assertTrue(tarjeta(r, "Deuda más antigua").intValue() >= 400);
+        verificarArchivos("clientes", "");
     }
 
     // ---------- lo que vale para todos ----------
@@ -546,7 +549,7 @@ class ReportesTests {
         if (estado == Venta.EstadoVenta.ANULADO) {
             v.setAnuladaPor(vende);
             v.setFechaAnulacion(fecha.plusHours(1));
-            v.setMotivoAnulacion("Error");
+            v.setMotivoAnulacion("Anulada");
         }
         return ventas.save(v);
     }

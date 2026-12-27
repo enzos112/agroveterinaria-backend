@@ -41,8 +41,8 @@ public class TablasPdf extends PdfBase {
             tarjeta(tarjetas, t.titulo(), mostrar(t.valor(), t.formato()), t.detalle(), FRANJAS[i], TEXTO);
         }
         doc.add(tarjetas);
-        r.secciones().forEach(this::seccion);
         if (r.notas() != null) nota(r.notas());
+        r.secciones().forEach(this::seccion);
     }
 
     private void seccion(Seccion s) {
