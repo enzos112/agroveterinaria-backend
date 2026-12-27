@@ -6,6 +6,7 @@ import com.agroveterinaria.gestion.reporte.LineaVendida;
 import com.agroveterinaria.gestion.reporte.ReporteTablas;
 import com.agroveterinaria.gestion.reporte.ReporteTablas.*;
 import com.agroveterinaria.gestion.repository.*;
+import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.ReporteTablasService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
     private static final int DIAS_AVISO = 30;
     private static final BigDecimal CERCA_DEL_LIMITE = new BigDecimal("0.8");
 
+    private final InventarioService inventarioService;
     private final VarianteProductoRepository varianteRepository;
     private final LoteProductoRepository loteRepository;
     private final DetalleCompraRepository detalleCompraRepository;
@@ -73,9 +75,12 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
         LocalDate hoy = LocalDate.now();
         List<VarianteProducto> catalogo = varianteRepository.catalogo();
         List<LoteProducto> lotes = loteRepository.todosConStock();
-        Map<Long, BigDecimal> costos = costos(catalogo);
+        Map<Long, BigDecimal> costos = inventarioService.preciosMinimos(catalogo);
         Map<Long, BigDecimal> vendible = lotes.stream().filter(l -> !l.vencido(hoy))
                 .collect(Collectors.groupingBy(l -> l.getVariante().getId(), Collectors.reducing(ZERO, LoteProducto::getStockActual, BigDecimal::add)));
+        // Suma lo ya redondeado de cada lote, para que coincida con la tabla de lotes
+        Map<Long, BigDecimal> vendibleAlCosto = lotes.stream().filter(l -> !l.vencido(hoy)).collect(Collectors.groupingBy(l -> l.getVariante().getId(),
+                Collectors.reducing(ZERO, l -> valor(l.getStockActual(), costos.get(l.getVariante().getId())), BigDecimal::add)));
         // El catálogo ya viene ordenado por producto
         Map<Long, List<VarianteProducto>> porProducto = catalogo.stream()
                 .collect(Collectors.groupingBy(v -> v.getProducto().getId(), LinkedHashMap::new, Collectors.toList()));
@@ -90,7 +95,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                 BigDecimal hay = vendible.getOrDefault(v.getId(), ZERO), costo = costos.get(v.getId()), precio = v.getPrecioVentaPublico();
                 // El formulario del producto no toca el mínimo de su única presentación: vale el que se escribió ahí
                 BigDecimal minimo = presentaciones.size() == 1 && factor(v).compareTo(BigDecimal.ONE) == 0 ? minimoProducto : v.getStockMinimoAlerta();
-                BigDecimal alCosto = valor(hay, costo), aLaVenta = valor(hay, precio);
+                BigDecimal alCosto = vendibleAlCosto.getOrDefault(v.getId(), ZERO), aLaVenta = valor(hay, precio);
                 valorCosto = valorCosto.add(alCosto);
                 valorVenta = valorVenta.add(aLaVenta);
                 if (hay.signum() > 0) conStock++;
@@ -147,16 +152,6 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                 + "y la compara con el mínimo que pusiste en «Avisar cuando quede poco». En «Stock por presentación», si el producto tiene varias, cada una se compara "
                 + "con su propio mínimo; por eso puede faltar una presentación suelta sin que haga falta comprar. "
                 + "«Falta» es lo necesario para llegar al mínimo. El costo es el actual, no el que tenía cada lote cuando entró.");
-    }
-
-    /** Lo mismo que InventarioService.precioMinimo, pero sin una consulta por presentación. */
-    private Map<Long, BigDecimal> costos(List<VarianteProducto> catalogo) {
-        Map<Long, BigDecimal> ultimos = pares(detalleCompraRepository.ultimosCostos());
-        return catalogo.stream().collect(Collectors.toMap(VarianteProducto::getId, v -> {
-            BigDecimal base = v.getProducto().getPrecioCompra(), ultimo = ultimos.get(v.getId());
-            return ultimo != null && ultimo.divide(factor(v), 2, RoundingMode.HALF_UP).max(new BigDecimal("0.01")).compareTo(base) == 0
-                    ? ultimo : base.multiply(factor(v)).setScale(2, RoundingMode.CEILING);
-        }));
     }
 
     // ---------- ventas ----------
@@ -257,7 +252,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
     // ---------- ajustes ----------
 
     private ReporteTablas ajustes(LocalDate desde, LocalDate hasta) {
-        Map<Long, BigDecimal> costos = costos(varianteRepository.catalogo());
+        Map<Long, BigDecimal> costos = inventarioService.preciosMinimos(varianteRepository.catalogo());
         usuarioRepository.findAll();
         List<List<Object>> detalle = new ArrayList<>();
         Map<AjusteStock.Motivo, List<BigDecimal>> porMotivo = new EnumMap<>(AjusteStock.Motivo.class);
@@ -427,7 +422,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
     }
 
     private static BigDecimal monto(Gasto g) {
-        return new BigDecimal(g.getMonto().toString()).setScale(2, RoundingMode.HALF_UP);
+        return g.getMonto().setScale(2, RoundingMode.HALF_UP);
     }
 
     // ---------- clientes ----------

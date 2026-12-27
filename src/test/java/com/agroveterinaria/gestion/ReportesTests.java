@@ -112,12 +112,16 @@ class ReportesTests {
         lote(saco, "2", null);
         VarianteProducto poco = producto(unico(), "2", "3", 10, "UNIDAD");
         lote(poco, "7.5", hoy.plusDays(31));
+        // Dos lotes de medio céntimo: por separado suman 0.02 y juntos 0.01
+        VarianteProducto centimos = producto(unico(), "0.01", "0.02", 0, "KG");
+        lote(centimos, "0.5", hoy.plusDays(40));
+        lote(centimos, "0.5", hoy.plusDays(50));
         VarianteProducto nada = producto(unico(), "2", "3", 1, "UNIDAD");
 
         JsonNode r = ver("inventario", null);
-        // 4 × 5 + 2 × 250.10 + 7.5 × 2, sin los 3 kilos vencidos
-        assertSubio(antes, r, "Valor al costo", "535.20");
-        assertSubio(antes, r, "Valor a precio de venta", "654.50");
+        // 4 × 5 + 2 × 250.10 + 7.5 × 2 + 0.02, sin los 3 kilos vencidos
+        assertSubio(antes, r, "Valor al costo", "535.22");
+        assertSubio(antes, r, "Valor a precio de venta", "654.52");
         assertSubio(antes, r, "Ganancia posible", "119.30");
         assertSubio(antes, r, "Productos por reponer", "2");
         assertSubio(antes, r, "Vencido", "15");
@@ -249,7 +253,7 @@ class ReportesTests {
         assertCifra("20", total(r, "Pagos a proveedores", "Monto"));
         BigDecimal deudaAntes = antes.at("/secciones/3/total").isNull() ? BigDecimal.ZERO : total(antes, "Deuda actual por proveedor", "Deuda");
         assertCifra("30", total(r, "Deuda actual por proveedor", "Deuda").subtract(deudaAntes));
-        assertEquals("2021-05-01", filas(r, "Deuda actual por proveedor", "PROVEEDOR").getFirst().get(5).asText());
+        assertEquals("2021-05-01", filas(r, "Deuda actual por proveedor", proveedor.getNombreEmpresa()).getFirst().get(5).asText());
         verificarArchivos("compras", rango);
     }
 
