@@ -65,11 +65,11 @@ public class TablasPdf extends PdfBase {
         t.setTotalWidth(minimos);
         t.setLockedWidth(true);
         List<Columna> columnas = s.columnas();
-        for (Columna c : columnas) t.addCell(ajustar(celda(c.titulo(), letra(tamano, true, Color.WHITE), OLIVO, lado(c))));
+        for (Columna c : columnas) t.addCell(ajustar(celda(c.titulo(), letra(tamano, true, Color.WHITE), TINTA, lado(c))));
         t.setHeaderRows(1);
         for (int n = 0; n < s.filas().size(); n++) {
             for (int i = 0; i < minimos.length; i++) {
-                t.addCell(conLinea(dato(s.filas().get(n).get(i), columnas.get(i), tamano, n % 2 == 1 ? PIEDRA : Color.WHITE)));
+                t.addCell(conLinea(dato(s.filas().get(n).get(i), columnas.get(i), tamano, n % 2 == 1 ? GRIS_SUAVE : Color.WHITE)));
             }
         }
         float altura = 50;
@@ -82,10 +82,10 @@ public class TablasPdf extends PdfBase {
         for (int i = 0; i < minimos.length; i++) {
             Object valor = s.total().get(i);
             PdfPCell c = ajustar(celda(i == 0 ? "Total" : valor == null ? "" : mostrar(valor, columnas.get(i).formato()),
-                    letra(tamano, true, OLIVO), HOJA, i == 0 ? Element.ALIGN_LEFT : lado(columnas.get(i))));
+                    letra(tamano, true, TINTA), VERDE_SUAVE, i == 0 ? Element.ALIGN_LEFT : lado(columnas.get(i))));
             c.setBorder(Rectangle.TOP);
             c.setBorderWidthTop(1.2f);
-            c.setBorderColorTop(OLIVO);
+            c.setBorderColorTop(TINTA);
             t.addCell(c);
         }
         doc.add(t);

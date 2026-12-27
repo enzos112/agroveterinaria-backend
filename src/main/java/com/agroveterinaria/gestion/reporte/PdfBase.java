@@ -46,15 +46,15 @@ abstract class PdfBase extends PdfPageEventHelper {
 
     private void encabezado() {
         PdfPTable t = tabla(3, 2);
-        PdfPCell izquierda = celdaLibre(OLIVO, 16);
+        PdfPCell izquierda = celdaLibre(TINTA, 16);
         izquierda.addElement(new Paragraph(NEGOCIO, letra(18, true, Color.WHITE)));
-        izquierda.addElement(new Paragraph(CONTACTO, letra(9, false, HOJA)));
+        izquierda.addElement(new Paragraph(CONTACTO, letra(9, false, VERDE_SUAVE)));
         t.addCell(izquierda);
-        PdfPCell derecha = celdaLibre(OLIVO, 16);
-        derecha.addElement(alinear(new Paragraph(titulo, letra(11, true, MAIZ)), Element.ALIGN_RIGHT));
-        derecha.addElement(alinear(new Paragraph(generado(), letra(8, false, HOJA)), Element.ALIGN_RIGHT));
+        PdfPCell derecha = celdaLibre(TINTA, 16);
+        derecha.addElement(alinear(new Paragraph(titulo, letra(11, true, VERDE_CLARO)), Element.ALIGN_RIGHT));
+        derecha.addElement(alinear(new Paragraph(generado(), letra(8, false, VERDE_SUAVE)), Element.ALIGN_RIGHT));
         t.addCell(derecha);
-        PdfPCell fechas = celda(periodo, letra(11, true, OLIVO), HOJA, Element.ALIGN_LEFT);
+        PdfPCell fechas = celda(periodo, letra(11, true, TINTA), VERDE_SUAVE, Element.ALIGN_LEFT);
         fechas.setColspan(2);
         fechas.setPadding(7);
         fechas.setPaddingLeft(16);
@@ -64,7 +64,7 @@ abstract class PdfBase extends PdfPageEventHelper {
     }
 
     protected static void tarjeta(PdfPTable t, String titulo, String valor, String detalle, Color colorValor) {
-        PdfPCell c = celdaLibre(PIEDRA, 9);
+        PdfPCell c = celdaLibre(GRIS_SUAVE, 9);
         c.setUseVariableBorders(true);
         c.setBorder(Rectangle.LEFT | Rectangle.RIGHT);
         c.setBorderWidthLeft(3);
@@ -79,7 +79,7 @@ abstract class PdfBase extends PdfPageEventHelper {
 
     protected void nota(String texto) {
         PdfPTable t = tabla(1);
-        PdfPCell c = celda(texto, letra(8.5f, false, GRIS), PIEDRA, Element.ALIGN_LEFT);
+        PdfPCell c = celda(texto, letra(8.5f, false, GRIS), GRIS_SUAVE, Element.ALIGN_LEFT);
         c.setPadding(9);
         c.setLeading(0, 1.15f);
         t.addCell(c);
@@ -97,7 +97,7 @@ abstract class PdfBase extends PdfPageEventHelper {
         c.setBorder(Rectangle.BOTTOM);
         c.setBorderWidthBottom(1.5f);
         c.setBorderColorBottom(VERDE);
-        c.addElement(new Paragraph(titulo, letra(13, true, OLIVO)));
+        c.addElement(new Paragraph(titulo, letra(13, true, TINTA)));
         c.addElement(new Paragraph(explicacion, letra(8.5f, false, GRIS)));
         t.addCell(c);
         t.setSpacingBefore(14);
@@ -107,14 +107,14 @@ abstract class PdfBase extends PdfPageEventHelper {
 
     /** textos: cuántas columnas, desde la primera, se alinean a la izquierda. */
     protected static void titulos(PdfPTable t, int textos, String... titulos) {
-        for (int i = 0; i < titulos.length; i++) t.addCell(celda(titulos[i], letra(8.5f, true, Color.WHITE), OLIVO, lado(i, textos)));
+        for (int i = 0; i < titulos.length; i++) t.addCell(celda(titulos[i], letra(8.5f, true, Color.WHITE), TINTA, lado(i, textos)));
         t.setHeaderRows(1);
     }
 
     protected static void fila(PdfPTable t, int numero, int textos, String... valores) {
         for (int i = 0; i < valores.length; i++) {
             Color color = valores[i].startsWith("-") && valores[i].length() > 1 ? ROJO : TEXTO;
-            t.addCell(conLinea(celda(valores[i], letra(9, false, color), numero % 2 == 1 ? PIEDRA : Color.WHITE, lado(i, textos))));
+            t.addCell(conLinea(celda(valores[i], letra(9, false, color), numero % 2 == 1 ? GRIS_SUAVE : Color.WHITE, lado(i, textos))));
         }
     }
 
@@ -126,10 +126,10 @@ abstract class PdfBase extends PdfPageEventHelper {
             t.addCell(c);
         } else {
             for (int i = 0; i < total.length; i++) {
-                PdfPCell c = celda(total[i], letra(9, true, OLIVO), HOJA, lado(i, textos));
+                PdfPCell c = celda(total[i], letra(9, true, TINTA), VERDE_SUAVE, lado(i, textos));
                 c.setBorder(Rectangle.TOP);
                 c.setBorderWidthTop(1.2f);
-                c.setBorderColorTop(OLIVO);
+                c.setBorderColorTop(TINTA);
                 t.addCell(c);
             }
         }
@@ -200,10 +200,10 @@ abstract class PdfBase extends PdfPageEventHelper {
     @Override
     public void onEndPage(PdfWriter w, Document d) {
         PdfContentByte c = w.getDirectContent();
-        c.setColorFill(OLIVO);
+        c.setColorFill(TINTA);
         c.rectangle(0, d.getPageSize().getHeight() - 8, d.getPageSize().getWidth(), 8);
         c.fill();
-        c.setColorStroke(SALVIA);
+        c.setColorStroke(VERDE_MEDIO);
         c.setLineWidth(0.8f);
         c.moveTo(d.left(), 36);
         c.lineTo(d.right(), 36);

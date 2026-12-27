@@ -58,9 +58,9 @@ abstract class ExcelBase {
         hoja.setDisplayGridlines(false);
         hoja.setTabColor(new XSSFColor(rgb(pestana), null));
         for (int i = 0; i < anchos.length; i++) hoja.setColumnWidth(i, anchos[i] * 256);
-        banda(hoja, 0, anchos.length, NEGOCIO, estilo(OLIVO, Color.WHITE, true, 18, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 32);
-        banda(hoja, 1, anchos.length, titulo + "  |  " + nombre, estilo(OLIVO_MEDIO, Color.WHITE, true, 11, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 20);
-        banda(hoja, 2, anchos.length, periodo + "  |  " + generado(), estilo(HOJA, OLIVO, false, 10, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 18);
+        banda(hoja, 0, anchos.length, NEGOCIO, estilo(TINTA, Color.WHITE, true, 18, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 32);
+        banda(hoja, 1, anchos.length, titulo + "  |  " + nombre, estilo(TINTA_MEDIA, Color.WHITE, true, 11, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 20);
+        banda(hoja, 2, anchos.length, periodo + "  |  " + generado(), estilo(VERDE_SUAVE, TINTA, false, 10, HorizontalAlignment.LEFT, TEXTO_LIBRE, null), 18);
         hoja.setFitToPage(true);
         hoja.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);
         hoja.getPrintSetup().setFitHeight((short) 0);
@@ -71,7 +71,7 @@ abstract class ExcelBase {
     }
 
     protected void tarjeta(XSSFSheet hoja, int fila, int columna, String titulo, Object valor, String formato, String detalle, Color fondo) {
-        Color letra = fondo == HOJA || fondo == PIEDRA ? OLIVO : Color.WHITE;
+        Color letra = fondo == VERDE_SUAVE || fondo == GRIS_SUAVE ? TINTA : Color.WHITE;
         poner(hoja, fila, columna, titulo, estilo(fondo, letra, false, 10, HorizontalAlignment.CENTER, TEXTO_LIBRE, null));
         poner(hoja, fila + 1, columna, valor, estilo(fondo, letra, true, 16, HorizontalAlignment.CENTER, formato, null));
         poner(hoja, fila + 2, columna, detalle, estilo(fondo, letra, false, 9, HorizontalAlignment.CENTER, TEXTO_LIBRE, null));
@@ -79,7 +79,7 @@ abstract class ExcelBase {
     }
 
     protected void nota(XSSFSheet hoja, int fila, int columnas, String texto) {
-        XSSFCellStyle estilo = estilo(PIEDRA, GRIS, false, 9, HorizontalAlignment.LEFT, TEXTO_LIBRE, null);
+        XSSFCellStyle estilo = estilo(GRIS_SUAVE, GRIS, false, 9, HorizontalAlignment.LEFT, TEXTO_LIBRE, null);
         estilo.setWrapText(true);
         for (int i = 0; i < columnas; i++) poner(hoja, fila, i, i == 0 ? texto : null, estilo);
         hoja.addMergedRegion(new CellRangeAddress(fila, fila, 0, columnas - 1));
@@ -93,7 +93,7 @@ abstract class ExcelBase {
     }
 
     protected int seccion(XSSFSheet hoja, int fila, int columnas, String titulo) {
-        XSSFCellStyle estilo = estilo(Color.WHITE, OLIVO, true, 13, HorizontalAlignment.LEFT, TEXTO_LIBRE, VERDE);
+        XSSFCellStyle estilo = estilo(Color.WHITE, TINTA, true, 13, HorizontalAlignment.LEFT, TEXTO_LIBRE, VERDE);
         for (int i = 0; i < columnas; i++) poner(hoja, fila, i, i == 0 ? titulo : null, estilo);
         hoja.getRow(fila).setHeightInPoints(22);
         return fila + 1;
@@ -103,7 +103,7 @@ abstract class ExcelBase {
     protected int tabla(XSSFSheet hoja, int fila, String[] titulos, String[] formatos, List<Object[]> datos, String vacio, String... total) {
         int columnas = titulos.length;
         for (int i = 0; i < columnas; i++) {
-            poner(hoja, fila, i, titulos[i], estilo(OLIVO, Color.WHITE, true, 11, lado(formatos[i]), TEXTO_LIBRE, null));
+            poner(hoja, fila, i, titulos[i], estilo(TINTA, Color.WHITE, true, 11, lado(formatos[i]), TEXTO_LIBRE, null));
         }
         hoja.getRow(fila).setHeightInPoints(21);
         hoja.setRepeatingRows(new CellRangeAddress(fila, fila, -1, -1));
@@ -118,13 +118,13 @@ abstract class ExcelBase {
                 Object valor = datos.get(n)[i];
                 poner(hoja, primera + n, i, valor, formatos[i].equals(ESTADO) && valor != null
                         ? estilo(tono(valor.toString()).fondo(), tono(valor.toString()).letra(), true, 11, HorizontalAlignment.CENTER, TEXTO_LIBRE, LINEA)
-                        : dato(n % 2 == 1 ? PIEDRA : Color.WHITE, lado(formatos[i]), formatoDe(formatos[i], valor)));
+                        : dato(n % 2 == 1 ? GRIS_SUAVE : Color.WHITE, lado(formatos[i]), formatoDe(formatos[i], valor)));
             }
         }
         int filaTotal = primera + datos.size();
         if (total.length == 0) return filaTotal;
         for (int i = 0; i < columnas; i++) {
-            XSSFCellStyle estilo = estilo(HOJA, OLIVO, true, 11, i == 0 ? HorizontalAlignment.LEFT : lado(formatos[i]), i == 0 ? TEXTO_LIBRE : formatos[i], OLIVO);
+            XSSFCellStyle estilo = estilo(VERDE_SUAVE, TINTA, true, 11, i == 0 ? HorizontalAlignment.LEFT : lado(formatos[i]), i == 0 ? TEXTO_LIBRE : formatos[i], TINTA);
             boolean formula = total[i] != null && total[i].startsWith("=");
             poner(hoja, filaTotal, i, formula ? null : total[i], estilo);
             if (formula) {

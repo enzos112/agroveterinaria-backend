@@ -20,20 +20,20 @@ public final class Estilo {
     static final String CONTACTO = "Teléfonos: 953959545 / 942165578";
     static final String TITULO = "Reporte de ventas y ganancias";
 
-    static final Color OLIVO = new Color(0x2A3D17);
-    static final Color OLIVO_MEDIO = new Color(0x37521E);
-    static final Color VERDE = new Color(0x466629);
-    static final Color SALVIA = new Color(0xB2C5A0);
-    static final Color HOJA = new Color(0xE3ECD3);
-    static final Color MAIZ_SUAVE = new Color(0xFCEBB6);
-    static final Color OCRE = new Color(0x604008);
-    static final Color MAIZ = new Color(0xF4CB50);
-    static final Color PIEDRA = new Color(0xF6F7F2);
-    static final Color ROJO = new Color(0x972815);
-    static final Color ROJO_SUAVE = new Color(0xFFE2DA);
-    static final Color TEXTO = new Color(0x1B2016);
-    static final Color GRIS = new Color(0x5E6356);
-    static final Color LINEA = new Color(0xDFE1D9);
+    static final Color TINTA = new Color(0x23282B);
+    static final Color TINTA_MEDIA = new Color(0x384247);
+    static final Color VERDE = new Color(0x3A7C57);
+    static final Color VERDE_MEDIO = new Color(0x8FBF9F);
+    static final Color VERDE_SUAVE = new Color(0xDCEBE1);
+    static final Color AMBAR_SUAVE = new Color(0xF6E3BE);
+    static final Color AMBAR = new Color(0x5C3D0A);
+    static final Color VERDE_CLARO = new Color(0xA9D3B6);
+    static final Color GRIS_SUAVE = new Color(0xF1F3F4);
+    static final Color ROJO = new Color(0x8F2A1B);
+    static final Color ROJO_SUAVE = new Color(0xF9DDD7);
+    static final Color TEXTO = new Color(0x202426);
+    static final Color GRIS = new Color(0x4B5155);
+    static final Color LINEA = new Color(0xD3D7D9);
 
     private static final Locale PERU = Locale.of("es", "PE");
     private static final DateTimeFormatter LARGA = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", PERU);
@@ -49,9 +49,9 @@ public final class Estilo {
     static Tono tono(String estado) {
         return switch (estado) {
             case "Agotado", "Vencido", "Deuda", "Anulada", "Supera el límite" -> new Tono(ROJO_SUAVE, ROJO);
-            case "Bajo", "Por vencer", "Por cobrar", "Parcial", "Cerca del límite" -> new Tono(MAIZ_SUAVE, OCRE);
+            case "Bajo", "Por vencer", "Por cobrar", "Parcial", "Cerca del límite" -> new Tono(AMBAR_SUAVE, AMBAR);
             case "No vence", "Cerrada" -> new Tono(LINEA, TEXTO);
-            default -> new Tono(HOJA, OLIVO);
+            default -> new Tono(VERDE_SUAVE, TINTA);
         };
     }
 

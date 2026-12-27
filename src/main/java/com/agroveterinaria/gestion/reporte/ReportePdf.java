@@ -58,10 +58,10 @@ public class ReportePdf extends PdfBase {
         PdfPTable t = tabla(4, 1.3f);
         renglon(t, "Ventas", s.ventas(), Color.WHITE, TEXTO, false);
         renglon(t, "Menos: costo de lo vendido", s.costo().negate(), Color.WHITE, TEXTO, false);
-        renglon(t, "Ganancia bruta", s.gananciaBruta(), HOJA, OLIVO, true);
+        renglon(t, "Ganancia bruta", s.gananciaBruta(), VERDE_SUAVE, TINTA, true);
         renglon(t, "Menos: gastos", s.gastos().negate(), Color.WHITE, TEXTO, false);
         renglon(t, "Menos: fletes de compras", s.fletes().negate(), Color.WHITE, TEXTO, false);
-        renglon(t, nombreNeta(r), s.gananciaNeta(), s.gananciaNeta().signum() < 0 ? ROJO : OLIVO, Color.WHITE, true);
+        renglon(t, nombreNeta(r), s.gananciaNeta(), s.gananciaNeta().signum() < 0 ? ROJO : TINTA, Color.WHITE, true);
         doc.add(t);
     }
 
