@@ -11,6 +11,7 @@ import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.InventarioService;
+import com.agroveterinaria.gestion.service.Monto;
 import com.agroveterinaria.gestion.service.VentaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -180,7 +180,8 @@ public class VentaServiceImpl implements VentaService {
         if (detalle.getVariante() != null) inventarioService.devolver(detalle, dto.getCantidad());
         detalle.setCantidadDevuelta(detalle.getCantidadDevuelta().add(dto.getCantidad()));
         // Se recalcula lo que queda, para que varias devoluciones no acumulen redondeos
-        BigDecimal subtotal = detalle.restante().multiply(detalle.getPrecioUnitarioVenta()).setScale(2, RoundingMode.HALF_UP);
+        // min: una venta antigua con céntimos podría quedar valiendo más que antes
+        BigDecimal subtotal = Monto.redondear(detalle.restante().multiply(detalle.getPrecioUnitarioVenta())).min(detalle.getSubtotal());
         BigDecimal monto = detalle.getSubtotal().subtract(subtotal);
         detalle.setSubtotal(subtotal);
 
@@ -319,7 +320,7 @@ public class VentaServiceImpl implements VentaService {
     }
 
     private BigDecimal subtotal(DetalleVentaRequest item) {
-        return item.getCantidad().multiply(item.getPrecioUnitarioPactado()).setScale(2, RoundingMode.HALF_UP);
+        return Monto.redondear(item.getCantidad().multiply(item.getPrecioUnitarioPactado()));
     }
 
     private void fiar(Cliente cliente, BigDecimal monto) {

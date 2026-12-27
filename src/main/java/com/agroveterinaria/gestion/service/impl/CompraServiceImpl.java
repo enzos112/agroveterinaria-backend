@@ -10,6 +10,7 @@ import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.CompraService;
 import com.agroveterinaria.gestion.service.InventarioService;
+import com.agroveterinaria.gestion.service.Monto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -42,9 +43,9 @@ public class CompraServiceImpl implements CompraService {
                 .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
 
         // Se suma sin redondear y se redondea una vez, como en la pantalla
-        BigDecimal total = dto.getDetalles().stream().map(d -> d.getCantidad().multiply(d.getCostoUnitario()))
-                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal pagado = dto.getMontoPagado() != null ? dto.getMontoPagado().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        BigDecimal total = Monto.redondear(dto.getDetalles().stream().map(d -> d.getCantidad().multiply(d.getCostoUnitario()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        BigDecimal pagado = dto.getMontoPagado() != null ? Monto.redondear(dto.getMontoPagado()) : BigDecimal.ZERO;
         if (pagado.compareTo(total) > 0) {
             throw new IllegalArgumentException("El pago de S/ " + pagado + " pasa del total de la mercadería, que es S/ " + total + ". El flete va aparte.");
         }
@@ -80,7 +81,7 @@ public class CompraServiceImpl implements CompraService {
                     .orElseThrow(() -> new RuntimeException("Variante no encontrada ID: " + detalleDto.getVarianteId()));
 
             Producto productoPadre = variante.getProducto();
-            BigDecimal subtotal = detalleDto.getCantidad().multiply(detalleDto.getCostoUnitario()).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal subtotal = Monto.redondear(detalleDto.getCantidad().multiply(detalleDto.getCostoUnitario()));
 
             DetalleCompra detalle = new DetalleCompra();
             detalle.setCompra(compra);

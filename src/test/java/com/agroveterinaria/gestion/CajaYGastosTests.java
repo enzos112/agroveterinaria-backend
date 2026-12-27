@@ -293,6 +293,21 @@ class CajaYGastosTests {
     }
 
     @Test
+    void seCobraYSeDevuelveHastaLosDiezCentimos() throws Exception {
+        long kilo = producto("KILOGRAMO", "5");
+        abrir("0").andExpect(status().isOk());
+        String item = item(kilo, "0.25").replace("Pactado\":10", "Pactado\":5.5"); // 1.375
+        linea(item, "1.38", "1.38", "EFECTIVO").andExpect(status().isBadRequest()).andExpect(mensaje("S/ 1.40"));
+        String venta = texto(linea(item, "1.4", "1.4", "EFECTIVO").andExpect(status().isOk()));
+        assertCaja("1.40", "0");
+        // Quedan 0.15 × 5.5 = 0.825: se queda en 0.80 y salen 0.60
+        pedir(HttpMethod.POST, "/api/ventas/" + JsonPath.read(venta, "$.id") + "/devolver", admin,
+                "{\"detalleId\":" + JsonPath.read(venta, "$.productos[0].id") + ",\"cantidad\":0.1,\"devueltaVista\":0,\"motivo\":\"Sobró\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0.8));
+        assertCaja("0.80", "0");
+    }
+
+    @Test
     void loEnteroNoSeVendeEnFracciones() throws Exception {
         long collar = producto("UNIDAD", "20"), kilo = producto("KILOGRAMO", "20"), rollo = producto("ROLLO", "7.5");
         abrir("0").andExpect(status().isOk());

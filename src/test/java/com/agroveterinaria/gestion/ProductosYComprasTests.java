@@ -176,15 +176,15 @@ class ProductosYComprasTests {
     @Test
     void pagarTodoNoDejaDeudaDeFracciones() throws Exception {
         Alimento a = alimento(unico());
-        // 3.33 × 3.35 = 11.1555: la pantalla muestra 11.16 y manda el total exacto
-        verificarPago(linea(a.kilo(), "3.33", "3.35", null), "11.1555", "11.16", Compra.EstadoPagoCompra.PAGADO);
-        // 0.25 × 5.01 = 1.2525 dos veces: 2.505, no 1.25 + 1.25
+        // 3.33 × 3.35 = 11.1555: la pantalla muestra 11.20 y se paga completo
+        verificarPago(linea(a.kilo(), "3.33", "3.35", null), "11.2", "11.20", Compra.EstadoPagoCompra.PAGADO);
+        // 0.25 × 5.01 = 1.2525 dos veces: 2.505, no 1.30 + 1.30
         String dos = linea(a.kilo(), "0.25", "5.01", null) + "," + linea(a.kilo(), "0.25", "5.01", null);
-        verificarPago(dos, "2.505", "2.51", Compra.EstadoPagoCompra.PAGADO);
-        verificarPago(dos, "2.50", "2.51", Compra.EstadoPagoCompra.PARCIAL);
-        verificarPago(dos, "0", "2.51", Compra.EstadoPagoCompra.DEUDA);
-        comprar(dos, "\"montoPagado\":2.52,").andExpect(status().isBadRequest())
-                .andExpect(content().string(containsString("pasa del total de la mercadería, que es S/ 2.51")));
+        verificarPago(dos, "2.5", "2.50", Compra.EstadoPagoCompra.PAGADO);
+        verificarPago(dos, "2.4", "2.50", Compra.EstadoPagoCompra.PARCIAL);
+        verificarPago(dos, "0", "2.50", Compra.EstadoPagoCompra.DEUDA);
+        comprar(dos, "\"montoPagado\":2.6,").andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("pasa del total de la mercadería, que es S/ 2.50")));
     }
 
     @Test
