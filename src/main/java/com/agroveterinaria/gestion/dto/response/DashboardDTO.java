@@ -7,7 +7,5 @@ import java.math.BigDecimal;
 public class DashboardDTO {
     private BigDecimal totalVentasHoy;
     private BigDecimal totalGastosHoy;
-    private BigDecimal dineroEnCaja;
-    private Long cantidadProductosBajoStock;
     private Long cantidadVentasHoy;
 }
