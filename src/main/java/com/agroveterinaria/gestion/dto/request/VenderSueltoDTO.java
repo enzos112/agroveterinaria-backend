@@ -13,9 +13,11 @@ public class VenderSueltoDTO {
 
     @NotNull(message = "Falta cuánto trae")
     @DecimalMin(value = "1", inclusive = false, message = "Debe traer más de 1")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal contenido;
 
     @NotNull(message = "El precio de venta es obligatorio")
     @DecimalMin(value = "0.10", message = "El precio de venta debe ser desde 0.10")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioVenta;
 }

@@ -30,10 +30,12 @@ public class CrearProductoDTO {
 
     @NotNull(message = "Precio Compra obligatorio")
     @DecimalMin(value = "0.0", inclusive = false, message = "El precio de compra debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioCompra;
 
     @NotNull(message = "Precio Venta obligatorio")
     @DecimalMin(value = "0.0", inclusive = false, message = "El precio de venta debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioVenta;
 
     @Min(value = 0, message = "El stock mínimo no puede ser negativo")

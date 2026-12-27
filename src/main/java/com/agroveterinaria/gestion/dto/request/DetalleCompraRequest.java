@@ -15,14 +15,22 @@ public class DetalleCompraRequest {
 
     @NotNull
     @Positive(message = "La cantidad debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal cantidad;
 
     @Min(value = 0, message = "La bonificación no puede ser negativa")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal bonificacion = BigDecimal.ZERO; // Opcional, por defecto 0
 
     @NotNull
     @Positive(message = "El costo unitario es obligatorio")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal costoUnitario;
 
     private LocalDate fechaVencimiento;
+
+    /** Opcional: el nuevo precio de venta al público, si se cambia al comprar. */
+    @Positive(message = "El precio de venta debe ser mayor a 0")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
+    private BigDecimal precioVenta;
 }

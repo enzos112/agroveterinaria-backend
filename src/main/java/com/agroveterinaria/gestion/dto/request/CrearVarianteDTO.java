@@ -14,18 +14,22 @@ public class CrearVarianteDTO {
 
     @NotNull(message = "El precio de venta es obligatorio")
     @DecimalMin(value = "0.10", message = "El precio de venta debe ser mayor a 0.10")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioVentaPublico;
 
     @PositiveOrZero(message = "El precio por mayor no puede ser negativo")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioVentaMayorista;
 
     private boolean sePuedeAbrir;
 
     @NotNull(message = "Falta cuánto trae")
     @Positive(message = "El factor de conversión debe ser positivo")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal factorConversion;
 
     @NotNull(message = "El stock mínimo es obligatorio")
     @PositiveOrZero(message = "El stock mínimo no puede ser negativo")
+    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal stockMinimoAlerta;
 }

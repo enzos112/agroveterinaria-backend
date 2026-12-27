@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.request.DetalleCompraRequest;
+import com.agroveterinaria.gestion.dto.response.CompraRegistradaDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -34,41 +36,51 @@ public class CompraServiceImpl implements CompraService {
 
     @Override
     @Transactional
-    public Compra registrarCompra(RegistrarCompraDTO dto) {
+    public CompraRegistradaDTO registrarCompra(RegistrarCompraDTO dto) {
 
         Proveedor proveedor = proveedorRepository.findById(dto.getProveedorId())
                 .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
+
+        // Se suma sin redondear y se redondea una vez, como en la pantalla
+        BigDecimal total = dto.getDetalles().stream().map(d -> d.getCantidad().multiply(d.getCostoUnitario()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal pagado = dto.getMontoPagado() != null ? dto.getMontoPagado().setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        if (pagado.compareTo(total) > 0) {
+            throw new IllegalArgumentException("El pago de S/ " + pagado + " pasa del total de la mercadería, que es S/ " + total + ". El flete va aparte.");
+        }
 
         Compra compra = new Compra();
         compra.setProveedor(proveedor);
         compra.setNumeroDocumento(dto.getNumeroDocumento());
         compra.setFechaCompra(dto.getFechaCompra());
         compra.setCostoFlete(dto.getCostoFlete() != null ? dto.getCostoFlete() : BigDecimal.ZERO);
-        compra.setMontoPagado(dto.getMontoPagado() != null ? dto.getMontoPagado() : BigDecimal.ZERO);
+        compra.setMontoPagado(pagado);
 
-        if (compra.getMontoPagado().compareTo(BigDecimal.ZERO) > 0) {
+        if (pagado.signum() > 0) {
             compra.setMetodoPago(dto.getMetodoPago() != null ? dto.getMetodoPago() : Compra.MetodoPago.TRANSFERENCIA);
         } else {
             compra.setMetodoPago(Compra.MetodoPago.CREDITO);
         }
 
         if (dto.isSaleDeCaja() && compra.getMetodoPago() == Compra.MetodoPago.EFECTIVO) {
-            cajaAbierta().pagarProveedor(compra.getMontoPagado().setScale(2, RoundingMode.HALF_UP));
+            cajaAbierta().pagarProveedor(pagado);
         }
 
-        compra.setEstadoPago(Compra.EstadoPagoCompra.DEUDA);
-        compra.setCostoTotalProductos(BigDecimal.ZERO);
+        compra.setCostoTotalProductos(total);
+        if (pagado.compareTo(total) == 0) {
+            compra.setEstadoPago(Compra.EstadoPagoCompra.PAGADO);
+        } else {
+            compra.setEstadoPago(pagado.signum() > 0 ? Compra.EstadoPagoCompra.PARCIAL : Compra.EstadoPagoCompra.DEUDA);
+        }
 
         compra = compraRepository.save(compra);
-        BigDecimal totalProductos = BigDecimal.ZERO;
 
         for (DetalleCompraRequest detalleDto : dto.getDetalles()) {
             VarianteProducto variante = varianteRepository.findById(detalleDto.getVarianteId())
                     .orElseThrow(() -> new RuntimeException("Variante no encontrada ID: " + detalleDto.getVarianteId()));
 
             Producto productoPadre = variante.getProducto();
-            BigDecimal subtotal = detalleDto.getCantidad().multiply(detalleDto.getCostoUnitario());
-            totalProductos = totalProductos.add(subtotal);
+            BigDecimal subtotal = detalleDto.getCantidad().multiply(detalleDto.getCostoUnitario()).setScale(2, RoundingMode.HALF_UP);
 
             DetalleCompra detalle = new DetalleCompra();
             detalle.setCompra(compra);
@@ -91,22 +103,34 @@ public class CompraServiceImpl implements CompraService {
                 if (nuevoCostoBase.signum() > 0) productoPadre.setPrecioCompra(nuevoCostoBase);
             }
 
+            if (detalleDto.getPrecioVenta() != null) {
+                variante.setPrecioVentaPublico(detalleDto.getPrecioVenta());
+                if (factor.compareTo(BigDecimal.ONE) == 0) productoPadre.setPrecioVenta(detalleDto.getPrecioVenta());
+            }
 
             inventarioService.ingresar(variante, cantidadVariantes, detalleDto.getFechaVencimiento(), compra.getFechaCompra());
         }
 
-        compra.setCostoTotalProductos(totalProductos);
-        BigDecimal totalDeudaProveedor = totalProductos;
+        return new CompraRegistradaDTO(compra.getId(), preciosBajos(dto.getDetalles()));
+    }
 
-        if (compra.getMontoPagado().compareTo(totalDeudaProveedor) >= 0) {
-            compra.setEstadoPago(Compra.EstadoPagoCompra.PAGADO);
-        } else if (compra.getMontoPagado().compareTo(BigDecimal.ZERO) > 0) {
-            compra.setEstadoPago(Compra.EstadoPagoCompra.PARCIAL);
-        } else {
-            compra.setEstadoPago(Compra.EstadoPagoCompra.DEUDA);
+    /** Se revisa al final porque otra línea del mismo producto también cambia su costo. */
+    private List<CompraRegistradaDTO.PrecioBajo> preciosBajos(List<DetalleCompraRequest> detalles) {
+        List<Long> productoIds = varianteRepository.findAllById(detalles.stream().map(DetalleCompraRequest::getVarianteId).toList()).stream()
+                .map(v -> v.getProducto().getId()).distinct().toList();
+        List<VarianteProducto> variantes = varianteRepository.findByProductoIdInOrderById(productoIds);
+        Map<Long, BigDecimal> minimos = inventarioService.preciosMinimos(variantes);
+        List<CompraRegistradaDTO.PrecioBajo> bajos = variantes.stream()
+                .filter(v -> v.getPrecioVentaPublico().compareTo(minimos.get(v.getId())) < 0)
+                .map(v -> new CompraRegistradaDTO.PrecioBajo(v.getId(), v.getProducto().getNombre() + " (" + v.getNombreVariante() + ")",
+                        v.getPrecioVentaPublico(), minimos.get(v.getId())))
+                .toList();
+        for (CompraRegistradaDTO.PrecioBajo bajo : bajos) {
+            if (detalles.stream().anyMatch(d -> d.getPrecioVenta() != null && d.getVarianteId().equals(bajo.varianteId()))) {
+                throw new IllegalArgumentException(bajo.nombre() + " cuesta S/ " + bajo.costo() + ". No se puede vender a S/ " + bajo.precioVenta() + ".");
+            }
         }
-
-        return compraRepository.save(compra);
+        return bajos;
     }
 
     @Override
