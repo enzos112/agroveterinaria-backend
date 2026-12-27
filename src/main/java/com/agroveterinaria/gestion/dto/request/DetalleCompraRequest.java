@@ -13,7 +13,7 @@ public class DetalleCompraRequest {
     @NotNull(message = "El producto/variante es obligatorio")
     private Long varianteId;
 
-    @NotNull
+    @NotNull(message = "La cantidad es obligatoria")
     @Positive(message = "La cantidad debe ser mayor a 0")
     @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal cantidad;
@@ -22,7 +22,7 @@ public class DetalleCompraRequest {
     @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal bonificacion = BigDecimal.ZERO; // Opcional, por defecto 0
 
-    @NotNull
+    @NotNull(message = "El costo unitario es obligatorio")
     @Positive(message = "El costo unitario es obligatorio")
     @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal costoUnitario;
