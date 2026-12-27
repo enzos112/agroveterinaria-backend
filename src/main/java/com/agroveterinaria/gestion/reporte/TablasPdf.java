@@ -22,7 +22,7 @@ public class TablasPdf extends PdfBase {
 
     private static final Color[] FRANJAS = {VERDE, MENTA, SOL, BOSQUE, MUSGO};
     private static final float RELLENO = 3.5f;
-    private static final float LETRA_MAXIMA = 8.5f, LETRA_MINIMA = 5.5f;
+    private static final float LETRA_MAXIMA = 8.5f, LETRA_COMODA = 7, LETRA_MINIMA = 5.5f;
 
     private final ReporteTablas r;
 
@@ -47,9 +47,13 @@ public class TablasPdf extends PdfBase {
 
     private void seccion(Seccion s) {
         float disponible = doc.right() - doc.left(), tamano = LETRA_MAXIMA;
-        float[] minimos = anchos(s, tamano, true);
-        while (suma(minimos) > disponible && tamano > LETRA_MINIMA) minimos = anchos(s, tamano -= 0.5f, true);
-        float[] completos = anchos(s, tamano, false);
+        float[] minimos = anchos(s, tamano, true), completos = anchos(s, tamano, false);
+        // Se achica un poco para que los nombres largos no ocupen muchas líneas, y más solo si las cifras no caben
+        while (tamano > LETRA_COMODA && (suma(minimos) + suma(completos)) / 2 > disponible || tamano > LETRA_MINIMA && suma(minimos) > disponible) {
+            tamano -= 0.5f;
+            minimos = anchos(s, tamano, true);
+            completos = anchos(s, tamano, false);
+        }
         // Cada columna recibe lo que no puede partirse, y lo que sobra va a las que más texto tienen
         float falta = suma(completos) - suma(minimos), sobra = disponible - suma(minimos);
         for (int i = 0; i < minimos.length; i++) {
@@ -103,8 +107,9 @@ public class TablasPdf extends PdfBase {
     }
 
     private static PdfPCell ajustar(PdfPCell c) {
-        c.setPaddingLeft(RELLENO);
-        c.setPaddingRight(RELLENO);
+        c.setLeading(0, 1.15f);
+        c.setPadding(RELLENO);
+        c.setPaddingBottom(RELLENO + 1);
         return c;
     }
 

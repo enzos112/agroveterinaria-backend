@@ -249,8 +249,9 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
         ), Estilo.notas(lineas.stream().filter(LineaVendida::costoAproximado).count()));
     }
 
+    /** Vacío si no se usó ese medio, para que resalte el que sí. */
     private static BigDecimal pagado(List<PagoVenta> pagos, PagoVenta.MetodoPago metodo) {
-        return sumar(pagos.stream().filter(p -> p.getMetodoPago() == metodo).toList(), PagoVenta::getMonto);
+        return pagos.stream().filter(p -> p.getMetodoPago() == metodo).map(PagoVenta::getMonto).reduce(BigDecimal::add).orElse(null);
     }
 
     // ---------- ajustes ----------

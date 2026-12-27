@@ -83,6 +83,7 @@ abstract class PdfBase extends PdfPageEventHelper {
         PdfPTable t = tabla(1);
         PdfPCell c = celda(texto, letra(8.5f, false, GRIS), MARFIL, Element.ALIGN_LEFT);
         c.setPadding(9);
+        c.setLeading(0, 1.15f);
         c.setBorder(Rectangle.LEFT);
         c.setBorderWidthLeft(4);
         c.setBorderColorLeft(SOL);
