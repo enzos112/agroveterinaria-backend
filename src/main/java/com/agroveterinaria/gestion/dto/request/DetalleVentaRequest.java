@@ -12,6 +12,9 @@ public class DetalleVentaRequest {
     private Long varianteId;
     private Long servicioId;
 
+    /** Lo vencido se vende solo si se pide así, nunca mezclado con lo vigente. */
+    private boolean vencido;
+
     @NotNull(message = "El tipo de item es obligatorio (PRODUCTO o SERVICIO)")
     private TipoItem tipoItem;
 

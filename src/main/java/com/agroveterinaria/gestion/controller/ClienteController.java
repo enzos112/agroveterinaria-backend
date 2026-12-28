@@ -2,9 +2,10 @@ package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.model.Cliente;
 import com.agroveterinaria.gestion.service.ClienteService;
+import com.agroveterinaria.gestion.service.VentaService;
 import com.agroveterinaria.gestion.dto.request.AbonoDTO;
 import com.agroveterinaria.gestion.dto.request.CrearClienteDTO;
-import com.agroveterinaria.gestion.dto.response.VentaPendienteDTO;
+import com.agroveterinaria.gestion.dto.response.VentaResponseDTO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,6 +21,7 @@ import java.util.List;
 public class ClienteController {
 
     private final ClienteService clienteService;
+    private final VentaService ventaService;
 
     @GetMapping
     public ResponseEntity<Page<Cliente>> listar(Pageable pageable) {
@@ -50,8 +52,8 @@ public class ClienteController {
     }
 
     @GetMapping("/{id}/ventas-pendientes")
-    public ResponseEntity<List<VentaPendienteDTO>> obtenerVentasPendientes(@PathVariable Long id) {
-        return ResponseEntity.ok(clienteService.ventasPendientes(id));
+    public ResponseEntity<List<VentaResponseDTO>> obtenerVentasPendientes(@PathVariable Long id) {
+        return ResponseEntity.ok(ventaService.porCobrar(id));
     }
 
     @PostMapping("/{id}/abono")

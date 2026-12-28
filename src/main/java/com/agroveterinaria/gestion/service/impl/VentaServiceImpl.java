@@ -60,7 +60,6 @@ public class VentaServiceImpl implements VentaService {
         venta.setUsuario(vendedor);
         venta.setFechaVenta(LocalDateTime.now());
         venta.setTotalVenta(dto.getMontoTotal());
-        venta.setMontoDescuentoGlobal(dto.getDescuentoGlobal());
 
         validarTotal(dto);
         dto.getPagos().forEach(p -> p.getMetodoPago().validarCobro());
@@ -95,14 +94,20 @@ public class VentaServiceImpl implements VentaService {
                 VarianteProducto variante = varianteRepository.findById(item.getVarianteId())
                         .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
                 detalle.setVariante(variante);
+                detalle.setVencido(item.isVencido());
                 validarFraccion(detalle);
 
                 BigDecimal minimo = inventarioService.precioMinimo(variante);
-                if (item.getPrecioUnitarioPactado().compareTo(minimo) < 0) {
+                if (item.isVencido() && item.getPrecioUnitarioPactado().signum() == 0) {
+                    throw new IllegalArgumentException("Escribe a cuánto vendes " + nombre(detalle) + ".");
+                }
+                // Lo vencido sí se puede rematar por debajo del costo
+                if (!item.isVencido() && item.getPrecioUnitarioPactado().compareTo(minimo) < 0) {
                     throw new IllegalArgumentException("El precio de " + variante.getProducto().getNombre()
                             + " (" + variante.getNombreVariante() + ") no puede bajar de S/ " + minimo + ".");
                 }
                 detalle.setCostoUnitario(minimo);
+                detalle.setPrecioLista(variante.getPrecioVentaPublico());
 
                 detalleVentaRepository.save(detalle);
                 inventarioService.vender(detalle);
@@ -126,6 +131,7 @@ public class VentaServiceImpl implements VentaService {
         arqueoCajaRepository.save(cajaAbierta);
 
         ventaGuardada.setDetalles(detalles);
+        ventaGuardada.setMontoDescuentoGlobal(descuento(detalles));
         ventaGuardada.setPagos(pagos);
         ventaGuardada.setDevoluciones(new ArrayList<>());
         return mapToDTO(ventaGuardada);
@@ -137,6 +143,14 @@ public class VentaServiceImpl implements VentaService {
         Page<Venta> ventas = fecha == null ? ventaRepository.findAll(pageable)
                 : ventaRepository.findByFechaVentaBetween(fecha.atStartOfDay(), fecha.atTime(LocalTime.MAX), pageable);
         return ventas.map(this::mapToDTO);
+    }
+
+    /** Las compras de las que sale la deuda del cliente, de la más antigua a la más nueva. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<VentaResponseDTO> porCobrar(Long clienteId) {
+        return ventaRepository.findByClienteIdAndEstadoOrderByIdAsc(clienteId, Venta.EstadoVenta.PENDIENTE_PAGO).stream()
+                .map(this::mapToDTO).toList();
     }
 
     /** Devuelve los productos a sus lotes, el dinero desde la caja abierta y borra lo que quedaba fiado. */
@@ -184,6 +198,7 @@ public class VentaServiceImpl implements VentaService {
         BigDecimal subtotal = Monto.redondear(detalle.restante().multiply(detalle.getPrecioUnitarioVenta())).min(detalle.getSubtotal());
         BigDecimal monto = detalle.getSubtotal().subtract(subtotal);
         detalle.setSubtotal(subtotal);
+        venta.setMontoDescuentoGlobal(descuento(venta.getDetalles()));
 
         devolverDinero(venta, monto).forEach((metodo, parte) -> venta.getPagos().add(pago(venta, metodo, parte.negate())));
         venta.setTotalVenta(venta.getTotalVenta().subtract(monto));
@@ -225,6 +240,16 @@ public class VentaServiceImpl implements VentaService {
             resto = resto.subtract(parte);
         }
         return salidas;
+    }
+
+    private static BigDecimal descuento(List<DetalleVenta> detalles) {
+        return detalles.stream().map(VentaServiceImpl::descuento).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** Lo que se dejó de cobrar frente al precio normal. Vender más caro no es un descuento negativo. */
+    private static BigDecimal descuento(DetalleVenta detalle) {
+        if (detalle.getPrecioLista() == null) return BigDecimal.ZERO;
+        return Monto.redondear(detalle.restante().multiply(detalle.getPrecioLista())).subtract(detalle.getSubtotal()).max(BigDecimal.ZERO);
     }
 
     private static BigDecimal pagado(Venta venta) {
@@ -279,10 +304,13 @@ public class VentaServiceImpl implements VentaService {
         DetalleVentaResponseDTO dto = new DetalleVentaResponseDTO();
         dto.setId(detalle.getId());
         dto.setNombreItem(nombre(detalle));
+        dto.setDescripcion(descripcion(detalle));
         if (detalle.getVariante() != null) dto.setUnidad(detalle.getVariante().getUnidadMedida());
         dto.setCantidad(detalle.getCantidad());
         dto.setCantidadDevuelta(detalle.getCantidadDevuelta());
         dto.setPrecioUnitario(detalle.getPrecioUnitarioVenta());
+        dto.setPrecioLista(detalle.getPrecioLista());
+        dto.setDescuento(descuento(detalle));
         dto.setSubtotal(detalle.getSubtotal());
         return dto;
     }
@@ -290,8 +318,16 @@ public class VentaServiceImpl implements VentaService {
     private static String nombre(DetalleVenta detalle) {
         VarianteProducto variante = detalle.getVariante();
         return variante != null
-                ? variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")"
+                ? variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")" + (detalle.isVencido() ? " vencido" : "")
                 : detalle.getServicio().getNombre();
+    }
+
+    /** «SACO» sí se queda: junto a la cantidad solo diría «und». */
+    private static String descripcion(DetalleVenta detalle) {
+        VarianteProducto variante = detalle.getVariante();
+        if (variante == null || variante.getProducto().getUnidadMedida() == null
+                || !variante.getProducto().getUnidadMedida().getNombre().equalsIgnoreCase(variante.getNombreVariante())) return nombre(detalle);
+        return variante.getProducto().getNombre() + (detalle.isVencido() ? " vencido" : "");
     }
 
     /** Sin esto se podría vender bajo el costo mandando un total menor o un descuento. */
@@ -305,12 +341,12 @@ public class VentaServiceImpl implements VentaService {
         }
     }
 
-    /** Igual que en pantalla: con decimales si la unidad lo permite o si lo que queda sin vencer ya está fraccionado. */
+    /** Igual que en pantalla: con decimales si la unidad lo permite o si lo que queda en esos lotes ya está fraccionado. */
     private void validarFraccion(DetalleVenta detalle) {
         VarianteProducto variante = detalle.getVariante();
         if (esEntero(detalle.getCantidad()) || CON_DECIMALES.contains(variante.getUnidadMedida())) return;
         LocalDate hoy = LocalDate.now();
-        BigDecimal stock = loteRepository.conStock(variante.getId()).stream().filter(l -> !l.vencido(hoy))
+        BigDecimal stock = loteRepository.conStock(variante.getId()).stream().filter(l -> l.vencido(hoy) == detalle.isVencido())
                 .map(LoteProducto::getStockActual).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (esEntero(stock)) throw new IllegalArgumentException(nombre(detalle) + " se vende por unidades enteras.");
     }

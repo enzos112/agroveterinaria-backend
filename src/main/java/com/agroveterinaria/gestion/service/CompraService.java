@@ -2,6 +2,7 @@ package com.agroveterinaria.gestion.service;
 
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.response.CompraRegistradaDTO;
+import com.agroveterinaria.gestion.dto.response.CompraPorPagarDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
 import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.model.Compra;
@@ -16,6 +17,7 @@ public interface CompraService {
     CompraRegistradaDTO registrarCompra(RegistrarCompraDTO dto);
     Page<Compra> listarCompras(Long proveedorId, Compra.EstadoPagoCompra estadoPago, LocalDate fechaInicio, LocalDate fechaFin, Pageable pageable);
     List<DeudaProveedorDTO> obtenerDeudasPorProveedor();
+    List<CompraPorPagarDTO> porPagarA(Long proveedorId);
     List<PagoProveedor> listarPagos(Long compraId);
     Compra pagar(Long compraId, PagoCompraRequest dto);
     Compra anularPago(Long compraId, Long pagoId);

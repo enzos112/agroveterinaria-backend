@@ -5,10 +5,12 @@ import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.request.DetalleCompraRequest;
 import com.agroveterinaria.gestion.dto.response.CompraRegistradaDTO;
+import com.agroveterinaria.gestion.dto.response.CompraPorPagarDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.CompraService;
+import com.agroveterinaria.gestion.service.HistorialPrecios;
 import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.Monto;
 import lombok.RequiredArgsConstructor;
@@ -20,8 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +39,7 @@ public class CompraServiceImpl implements CompraService {
     private final PagoProveedorRepository pagoProveedorRepository;
     private final ArqueoCajaRepository arqueoCajaRepository;
     private final OrdenCompraRepository ordenRepository;
+    private final HistorialPrecios historialPrecios;
 
     @Override
     @Transactional
@@ -67,6 +72,10 @@ public class CompraServiceImpl implements CompraService {
 
         if (dto.isSaleDeCaja() && compra.getMetodoPago() == Compra.MetodoPago.EFECTIVO) {
             cajaAbierta().pagarProveedor(pagado);
+        }
+
+        if (dto.isFleteDeCaja() && compra.getCostoFlete().signum() > 0) {
+            cajaAbierta().pagarProveedor(compra.getCostoFlete());
         }
 
         compra.setCostoTotalProductos(total);
@@ -106,31 +115,40 @@ public class CompraServiceImpl implements CompraService {
                 if (nuevoCostoBase.signum() > 0) productoPadre.setPrecioCompra(nuevoCostoBase);
             }
 
-            if (detalleDto.getPrecioVenta() != null) {
-                variante.setPrecioVentaPublico(detalleDto.getPrecioVenta());
-                if (factor.compareTo(BigDecimal.ONE) == 0) productoPadre.setPrecioVenta(detalleDto.getPrecioVenta());
-            }
-
             inventarioService.ingresar(variante, cantidadVariantes, detalleDto.getFechaVencimiento(), compra.getFechaCompra());
         }
 
-        return new CompraRegistradaDTO(compra.getId(), preciosBajos(dto.getDetalles()));
+        List<Long> productoIds = varianteRepository.findAllById(dto.getDetalles().stream().map(DetalleCompraRequest::getVarianteId).toList()).stream()
+                .map(v -> v.getProducto().getId()).distinct().toList();
+        List<VarianteProducto> variantes = varianteRepository.findByProductoIdInOrderById(productoIds);
+        cambiarPrecios(variantes, dto.getPrecios());
+        List<CompraRegistradaDTO.PrecioBajo> bajos = preciosBajos(variantes, dto.getPrecios());
+        historialPrecios.anotar(productoIds, CambioPrecio.Motivo.COMPRA);
+        return new CompraRegistradaDTO(compra.getId(), bajos);
     }
 
     private OrdenCompra recibir(Long ordenId, Proveedor proveedor) {
         OrdenCompra orden = ordenRepository.findById(ordenId).orElseThrow(() -> new RuntimeException("Orden no encontrada"));
         if (orden.getEstado() == OrdenCompra.Estado.RECIBIDA) throw new IllegalArgumentException("La llegada de esa orden ya se registró. Mírala en Compras y deudas.");
-        if (orden.getEstado() != OrdenCompra.Estado.CONFIRMADA) throw new IllegalArgumentException("Primero confirma la orden con lo que el proveedor va a mandar.");
+        if (orden.getEstado() != OrdenCompra.Estado.CONFIRMADA) throw new IllegalArgumentException("Todavía es una cotización: primero confirma las cantidades y los precios del proveedor.");
         if (!orden.getProveedor().getId().equals(proveedor.getId())) throw new IllegalArgumentException("Esa orden es de otro proveedor.");
         orden.setEstado(OrdenCompra.Estado.RECIBIDA);
         return orden;
     }
 
+    /** Vale para todo lo que hay en la tienda, también para lo comprado antes a otro costo. */
+    private static void cambiarPrecios(List<VarianteProducto> variantes, Map<Long, BigDecimal> precios) {
+        Map<Long, VarianteProducto> porId = variantes.stream().collect(Collectors.toMap(VarianteProducto::getId, v -> v));
+        precios.forEach((id, precio) -> {
+            VarianteProducto v = porId.get(id);
+            if (v == null) throw new IllegalArgumentException("Solo puedes cambiar el precio de los productos de esta compra.");
+            v.setPrecioVentaPublico(precio);
+            if (v.getFactorConversion().compareTo(BigDecimal.ONE) == 0) v.getProducto().setPrecioVenta(precio);
+        });
+    }
+
     /** Se revisa al final porque otra línea del mismo producto también cambia su costo. */
-    private List<CompraRegistradaDTO.PrecioBajo> preciosBajos(List<DetalleCompraRequest> detalles) {
-        List<Long> productoIds = varianteRepository.findAllById(detalles.stream().map(DetalleCompraRequest::getVarianteId).toList()).stream()
-                .map(v -> v.getProducto().getId()).distinct().toList();
-        List<VarianteProducto> variantes = varianteRepository.findByProductoIdInOrderById(productoIds);
+    private List<CompraRegistradaDTO.PrecioBajo> preciosBajos(List<VarianteProducto> variantes, Map<Long, BigDecimal> precios) {
         Map<Long, BigDecimal> minimos = inventarioService.preciosMinimos(variantes);
         List<CompraRegistradaDTO.PrecioBajo> bajos = variantes.stream()
                 .filter(v -> v.getPrecioVentaPublico().compareTo(minimos.get(v.getId())) < 0)
@@ -138,7 +156,7 @@ public class CompraServiceImpl implements CompraService {
                         v.getPrecioVentaPublico(), minimos.get(v.getId())))
                 .toList();
         for (CompraRegistradaDTO.PrecioBajo bajo : bajos) {
-            if (detalles.stream().anyMatch(d -> d.getPrecioVenta() != null && d.getVarianteId().equals(bajo.varianteId()))) {
+            if (precios.containsKey(bajo.varianteId())) {
                 throw new IllegalArgumentException(bajo.nombre() + " cuesta S/ " + bajo.costo() + ". No se puede vender a S/ " + bajo.precioVenta() + ".");
             }
         }
@@ -153,6 +171,16 @@ public class CompraServiceImpl implements CompraService {
     @Override
     public List<DeudaProveedorDTO> obtenerDeudasPorProveedor() {
         return compraRepository.obtenerDeudasPorProveedor();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CompraPorPagarDTO> porPagarA(Long proveedorId) {
+        return detalleCompraRepository.porPagarA(proveedorId).stream()
+                .collect(Collectors.groupingBy(DetalleCompra::getCompra, LinkedHashMap::new, Collectors.toList())).entrySet().stream()
+                .map(e -> new CompraPorPagarDTO(e.getKey(), e.getKey().getOrden() == null ? null : e.getKey().getOrden().getId(), e.getValue().stream()
+                        .map(d -> new CompraPorPagarDTO.Linea(d.getId(), d.getVariante().getProducto().getNombre(), d.getVariante().getNombreVariante(),
+                                d.getCantidadComprada(), d.getCostoUnitario())).toList())).toList();
     }
 
     @Override

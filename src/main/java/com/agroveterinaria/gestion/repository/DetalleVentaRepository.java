@@ -14,11 +14,21 @@ public interface DetalleVentaRepository extends JpaRepository<DetalleVenta, Long
     /** Lo vendido que el cliente conserva: sin ventas anuladas ni productos devueltos. */
     @Query("""
             SELECT new com.agroveterinaria.gestion.reporte.LineaVendida(v.id, v.fechaVenta, p.nombre, va.nombreVariante, s.nombre,
-                   d.cantidad, d.cantidadDevuelta, d.subtotal, d.costoUnitario, p.precioCompra, va.factorConversion)
+                   d.cantidad, d.cantidadDevuelta, d.subtotal, d.costoUnitario, p.precioCompra, va.factorConversion, p.id)
             FROM DetalleVenta d JOIN d.venta v LEFT JOIN d.variante va LEFT JOIN va.producto p LEFT JOIN d.servicio s
             WHERE v.estado <> 'ANULADO' AND d.cantidad > d.cantidadDevuelta AND v.fechaVenta >= :inicio AND v.fechaVenta < :fin
             """)
     List<LineaVendida> vendidoEntre(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);
+
+    /** Cuándo se vendió por última vez cada producto. */
+    @Query("SELECT p.id AS productoId, MAX(v.fechaVenta) AS fecha FROM DetalleVenta d JOIN d.venta v JOIN d.variante va JOIN va.producto p " +
+            "WHERE v.estado <> 'ANULADO' AND d.cantidad > d.cantidadDevuelta GROUP BY p.id")
+    List<UltimaVenta> ultimasVentas();
+
+    interface UltimaVenta {
+        Long getProductoId();
+        LocalDateTime getFecha();
+    }
 
     /** También las líneas anuladas y devueltas. */
     @Query("SELECT d FROM DetalleVenta d JOIN d.venta v WHERE v.fechaVenta >= :inicio AND v.fechaVenta < :fin ORDER BY v.fechaVenta, v.id, d.id")

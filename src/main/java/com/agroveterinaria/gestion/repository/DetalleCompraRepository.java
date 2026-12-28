@@ -24,6 +24,11 @@ public interface DetalleCompraRepository extends JpaRepository<DetalleCompra, Lo
     @Query("SELECT d FROM DetalleCompra d JOIN FETCH d.variante v JOIN FETCH v.producto WHERE d.compra.id = :compraId ORDER BY d.id")
     List<DetalleCompra> deCompra(Long compraId);
 
+    /** Lo que trajo cada compra que todavía se le debe, de la más antigua a la más nueva. */
+    @Query("SELECT d FROM DetalleCompra d JOIN FETCH d.compra c LEFT JOIN FETCH c.orden JOIN FETCH d.variante v JOIN FETCH v.producto " +
+            "WHERE c.proveedor.id = :proveedorId AND c.estadoPago <> 'PAGADO' ORDER BY c.fechaCompra, c.id, d.id")
+    List<DetalleCompra> porPagarA(Long proveedorId);
+
     /** Qué presentaciones nos vendió cada proveedor. */
     @Query("SELECT DISTINCT d.variante.id AS varianteId, d.compra.proveedor.id AS proveedorId FROM DetalleCompra d")
     List<Vendido> vendidoPorProveedor();

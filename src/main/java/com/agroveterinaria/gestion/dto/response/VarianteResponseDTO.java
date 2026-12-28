@@ -16,7 +16,7 @@ public class VarianteResponseDTO {
     private BigDecimal precioMayorista;
     private BigDecimal precioMinimo;
     private BigDecimal stockMinimoAlerta;
-    private BigDecimal stockActual; // lo que se puede vender: no cuenta lo vencido
+    private BigDecimal stockActual; // no cuenta lo vencido, que se vende aparte
     private BigDecimal stockVencido;
     private UnidadMedida unidad;
     private boolean sePuedeAbrir;

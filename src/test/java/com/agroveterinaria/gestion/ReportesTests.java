@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class ReportesTests {
 
-    static final List<String> TIPOS = List.of("ventas", "inventario", "ajustes", "compras", "caja", "clientes");
+    static final List<String> TIPOS = List.of("ventas", "descuentos", "stock", "inventario", "ajustes", "compras", "caja", "clientes");
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
@@ -146,6 +146,16 @@ class ReportesTests {
         assertEquals(250.10, ((Number) JsonPath.read(pantalla, "$[0].presentaciones[1].precioMinimo")).doubleValue());
         assertEquals("250.1", filas(r, "Stock por presentación", nombre).getLast().get(10).asText());
         verificarArchivos("inventario", "");
+
+        // Para pedir: una fila por producto, sin contar lo vencido, y lo agotado primero
+        JsonNode stock = ver("stock", null);
+        assertFila(stock, "Todo el inventario", nombre, "{\"Estado\":\"Bien\",\"Stock\":104,\"Cómo lo tienes\":\"4 %s, 2 %s\"}".formatted(kilo.getNombreVariante(), saco.getNombreVariante()));
+        assertTrue(filas(stock, "Por pedir", nombre).isEmpty());
+        assertFila(stock, "Por pedir", poco.getProducto().getNombre(), "{\"Estado\":\"Bajo\",\"Stock\":7.5,\"Falta\":2.5}");
+        assertFila(stock, "Por pedir", nada.getProducto().getNombre(), "{\"Estado\":\"Agotado\",\"Stock\":0}");
+        assertEquals("Agotado", stock.at("/secciones/0/filas/0/0").asText());
+        assertCifra(tarjeta(r, "Productos por reponer").toString(), tarjeta(stock, "Por pedir"));
+        verificarArchivos("stock", "");
     }
 
     @Test

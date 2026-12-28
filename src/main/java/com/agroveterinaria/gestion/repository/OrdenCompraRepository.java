@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface OrdenCompraRepository extends JpaRepository<OrdenCompra, Long> {
 
-    @Query("SELECT o FROM OrdenCompra o WHERE :estado IS NULL OR o.estado = :estado")
-    Page<OrdenCompra> listar(OrdenCompra.Estado estado, Pageable pageable);
+    /** cotizacion: true, las que nunca se confirmaron; false, las que ya son orden de compra; null, todas. */
+    @Query("SELECT o FROM OrdenCompra o WHERE (:estado IS NULL OR o.estado = :estado) AND (:cotizacion IS NULL "
+            + "OR (:cotizacion = TRUE AND o.fechaConfirmacion IS NULL) OR (:cotizacion = FALSE AND o.fechaConfirmacion IS NOT NULL))")
+    Page<OrdenCompra> listar(Boolean cotizacion, OrdenCompra.Estado estado, Pageable pageable);
 }

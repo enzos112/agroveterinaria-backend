@@ -1,6 +1,7 @@
 package com.agroveterinaria.gestion.service.impl;
 
 import com.agroveterinaria.gestion.dto.response.DashboardDTO;
+import com.agroveterinaria.gestion.repository.CompraRepository;
 import com.agroveterinaria.gestion.repository.GastoRepository;
 import com.agroveterinaria.gestion.repository.VentaRepository;
 import com.agroveterinaria.gestion.service.DashboardService;
@@ -18,6 +19,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     private final VentaRepository ventaRepository;
     private final GastoRepository gastoRepository;
+    private final CompraRepository compraRepository;
 
     @Override
     public DashboardDTO obtenerResumenHoy() {
@@ -29,6 +31,7 @@ public class DashboardServiceImpl implements DashboardService {
 
         BigDecimal gastosHoy = gastoRepository.sumarGastosEntre(inicioDia, finDia);
         if (gastosHoy == null) gastosHoy = BigDecimal.ZERO;
+        gastosHoy = gastosHoy.add(compraRepository.sumarFletes(LocalDate.now(), LocalDate.now()));
 
         long cantidadVentas = ventaRepository.countByFechaBetween(inicioDia, finDia);
 

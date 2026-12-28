@@ -44,6 +44,7 @@ class ProductosYComprasTests {
     @Autowired VarianteProductoRepository variantes;
     @Autowired LoteProductoRepository lotes;
     @Autowired CompraRepository compras;
+    @Autowired ArqueoCajaRepository cajas;
     @Autowired EntityManagerFactory emf;
 
     /** Un producto por kilo (cuesta 5, se vende a 10) que llega en saco de 30 (se vende a 400). */
@@ -159,20 +160,57 @@ class ProductosYComprasTests {
     @Test
     void elPrecioDeVentaSePuedeCambiarAlComprar() throws Exception {
         Alimento a = alimento(unico());
-        comprar(conPrecio(linea(a.kilo(), "1", "12", null), "11.99")).andExpect(status().isBadRequest())
+        comprar(linea(a.kilo(), "1", "12", null), precios(a.kilo(), "11.99")).andExpect(status().isBadRequest())
                 .andExpect(content().string(containsString("(KILOGRAMO) cuesta S/ 12.00. No se puede vender a S/ 11.99")));
         // La segunda línea sube el costo del kilo que la primera dejaba bien
-        comprar(conPrecio(linea(a.kilo(), "1", "12", null), "13") + "," + linea(a.saco(), "1", "420", null)).andExpect(status().isBadRequest());
-        comprar(conPrecio(linea(a.kilo(), "1", "12", null), "13.001")).andExpect(status().isBadRequest());
-        comprar(conPrecio(linea(a.kilo(), "1", "12", null), "0")).andExpect(status().isBadRequest());
+        comprar(linea(a.kilo(), "1", "12", null) + "," + linea(a.saco(), "1", "420", null), precios(a.kilo(), "13")).andExpect(status().isBadRequest());
+        comprar(linea(a.kilo(), "1", "12", null), precios(a.kilo(), "13.001")).andExpect(status().isBadRequest());
+        comprar(linea(a.kilo(), "1", "12", null), precios(a.kilo(), "0")).andExpect(status().isBadRequest());
+        comprar(linea(a.kilo(), "1", "12", null), precios(alimento(unico()).kilo(), "13")).andExpect(status().isBadRequest());
         verificarPrecios(a, "5", "10", "10", "400");
         assertEquals(0, lotes.findByVarianteId(a.kilo()).size());
 
-        comprar(conPrecio(linea(a.kilo(), "1", "12", null), "12")).andExpect(status().isOk()).andExpect(jsonPath("$.preciosBajos", hasSize(0)));
+        comprar(linea(a.kilo(), "1", "12", null), precios(a.kilo(), "12")).andExpect(status().isOk()).andExpect(jsonPath("$.preciosBajos", hasSize(0)));
         verificarPrecios(a, "12", "12", "12", "400");
-        comprar(conPrecio(linea(a.saco(), "1", "420", null), "450")).andExpect(status().isOk())
+        comprar(linea(a.saco(), "1", "420", null), precios(a.saco(), "450")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.preciosBajos[*].varianteId", contains((int) a.kilo())));
         verificarPrecios(a, "14", "12", "12", "450");
+        // Se compra por saco y también se le cambia el precio al kilo
+        comprar(linea(a.saco(), "1", "450", null), "\"precios\":{\"%d\":17,\"%d\":480},".formatted(a.kilo(), a.saco())).andExpect(status().isOk()).andExpect(jsonPath("$.preciosBajos", hasSize(0)));
+        verificarPrecios(a, "15", "17", "17", "480");
+
+        // Cada cambio queda guardado, también el del kilo que no se compró
+        pedir(HttpMethod.GET, "/api/reportes/precios?varianteId=" + a.kilo() + "&meses=1", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.cambios[*].costo", contains(5.0, 12.0, 14.0, 15.0)))
+                .andExpect(jsonPath("$.cambios[*].precioVenta", contains(10.0, 12.0, 12.0, 17.0)))
+                .andExpect(jsonPath("$.tabla.secciones[3].filas[0][1]").value("Compra")).andExpect(jsonPath("$.tabla.secciones[3].filas[0][6]").value(2.0));
+    }
+
+    @Test
+    void elFleteSaleEnGastosYSoloTocaLaCajaSiSePide() throws Exception {
+        Alimento a = alimento(unico());
+        long id = numero(leer(comprar(linea(a.kilo(), "1", "5", null), "\"costoFlete\":7.5,")), "$.id");
+        pedir(HttpMethod.GET, "/api/gastos", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.compraId == " + id + ")].monto", contains(7.5)))
+                .andExpect(jsonPath("$[?(@.compraId == " + id + ")].categoria", contains("TRANSPORTE")));
+        boolean mia = cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).isEmpty();
+        if (mia) leer(pedir(HttpMethod.POST, "/api/arqueos/abrir", "{\"saldoInicialEfectivo\":100}"));
+        BigDecimal antes = cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).orElseThrow().getSaldoEsperadoEfectivo();
+        comprar(linea(a.kilo(), "1", "5", null), "\"costoFlete\":7.5,\"fleteDeCaja\":true,").andExpect(status().isOk());
+        ArqueoCaja caja = cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).orElseThrow();
+        if (mia) cajas.delete(caja); // las demás pruebas abren la suya
+        assertEquals(0, antes.subtract(new BigDecimal("7.5")).compareTo(caja.getSaldoEsperadoEfectivo()));
+    }
+
+    @Test
+    void laDeudaConElProveedorTraeLosProductosDeCadaCompra() throws Exception {
+        Alimento a = alimento(unico());
+        long proveedor = proveedores.findAll().getFirst().getId();
+        long debe = numero(leer(comprar(linea(a.kilo(), "2", "5", null) + "," + linea(a.saco(), "1", "150", null))), "$.id");
+        long pagada = numero(leer(comprar(linea(a.kilo(), "1", "5", null), "\"montoPagado\":5,")), "$.id");
+        pedir(HttpMethod.GET, "/api/compras/deudas/" + proveedor, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.compra.id == " + debe + ")].productos[*].presentacion", contains("KILOGRAMO", "SACO")))
+                .andExpect(jsonPath("$[?(@.compra.id == " + pagada + ")]", hasSize(0)));
     }
 
     @Test
@@ -216,8 +254,8 @@ class ProductosYComprasTests {
         pedir(HttpMethod.POST, "/api/productos/variantes", datos.formatted(a.id(), "50.25", "2.55")).andExpect(status().isOk());
     }
 
-    String conPrecio(String linea, String precio) {
-        return linea.replace("}", ",\"precioVenta\":" + precio + "}");
+    String precios(long variante, String precio) {
+        return "\"precios\":{\"" + variante + "\":" + precio + "},";
     }
 
     void verificarPago(String lineas, String pagado, String total, Compra.EstadoPagoCompra estado) throws Exception {

@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface GastoRepository extends JpaRepository<Gasto, Long> {
-    List<Gasto> findByOrderByFechaDesc();
     List<Gasto> findByFechaGreaterThanEqualAndFechaLessThanOrderByFecha(LocalDateTime inicio, LocalDateTime fin);
     @Query("SELECT COALESCE(SUM(g.monto), 0) FROM Gasto g WHERE g.fecha >= :inicio AND g.fecha <= :fin")
     BigDecimal sumarGastosEntre(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);

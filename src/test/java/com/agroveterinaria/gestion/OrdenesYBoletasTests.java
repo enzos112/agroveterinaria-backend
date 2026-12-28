@@ -64,17 +64,24 @@ class OrdenesYBoletasTests {
     void delPedidoALaComparacionConLaBoleta() throws Exception {
         long orden = crear(linea(cerdos, "10") + "," + linea(shampoo, "4") + "," + linea(urea, "2"));
         String ruta = "/api/ordenes/" + orden;
-        assertTrue(texto(ruta + "/pdf").matches("(?s).*Orden de compra N.º " + orden + ".*ENGORDE CERDOS.*10.*UREA AGRICOLA.*"));
+        assertTrue(texto(ruta + "/pdf").matches("(?s).*Cotización N.º " + orden + ".*ENGORDE CERDOS.*10.*UREA AGRICOLA.*"));
 
         // Sin confirmar no se puede recibir
         comprar(orden, proveedor, "[]").andExpect(status().isBadRequest());
-        comprar(orden, proveedor, detalle(cerdos, "8", "90")).andExpect(status().isBadRequest()).andExpect(content().string(containsString("confirma")));
+        comprar(orden, proveedor, detalle(cerdos, "8", "90")).andExpect(status().isBadRequest()).andExpect(content().string(containsString("cotización")));
+        pedir(HttpMethod.GET, "/api/ordenes?cotizacion=true&size=1", null).andExpect(jsonPath("$.content[0].id").value(orden)).andExpect(jsonPath("$.content[0].total").value(nullValue()));
 
-        pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + linea(cerdos, "10") + "]}").andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + precio(cerdos, "10", "90") + "]}").andExpect(status().isBadRequest());
+        pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + linea(cerdos, "9") + "," + precio(shampoo, "4", "12.5") + "," + linea(urea, "0") + "]}")
+                .andExpect(status().isBadRequest()).andExpect(content().string(containsString("precio")));
         pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + linea(cerdos, "0") + "," + linea(shampoo, "0") + "," + linea(urea, "0") + "]}").andExpect(status().isBadRequest());
-        pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + linea(cerdos, "9") + "," + linea(shampoo, "4") + "," + linea(urea, "0") + "]}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CONFIRMADA")).andExpect(jsonPath("$.detalles[0].cantidadConfirmada").value(9));
-        assertFalse(texto(ruta + "/pdf").contains("UREA")); // no tiene: ya no se pide
+        pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + precio(cerdos, "9", "90") + "," + precio(shampoo, "4", "12.5") + "," + linea(urea, "0") + "]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.detalles[1].subtotal").value(50.0)).andExpect(jsonPath("$.total").value(860.0)).andExpect(jsonPath("$.estado").value("CONFIRMADA")).andExpect(jsonPath("$.detalles[0].cantidadConfirmada").value(9));
+        String hoja = texto(ruta + "/pdf");
+        assertFalse(hoja.contains("UREA")); // no tiene: ya no se pide
+        assertTrue(hoja.contains("Orden de compra N.º " + orden) && hoja.contains("S/ 12.50") && hoja.contains("S/ 860.00"), hoja);
+        pedir(HttpMethod.GET, "/api/ordenes?cotizacion=false&size=1", null).andExpect(jsonPath("$.content[0].id").value(orden));
+        pedir(HttpMethod.GET, "/api/ordenes?cotizacion=true&size=200", null).andExpect(jsonPath("$.content[*].id", not(hasItem((int) orden))));
 
         comprar(orden, nuevoProveedor(), detalle(cerdos, "8", "90")).andExpect(status().isBadRequest()).andExpect(content().string(containsString("otro proveedor")));
         assertEquals(OrdenCompra.Estado.CONFIRMADA, ordenes.findById(orden).orElseThrow().getEstado());
@@ -131,10 +138,11 @@ class OrdenesYBoletasTests {
     @Test
     void unaOrdenConfirmadaQueSeModificaVuelveAQuedarPendiente() throws Exception {
         long orden = crear(linea(cerdos, "10"));
-        pedir(HttpMethod.POST, "/api/ordenes/" + orden + "/confirmar", "{\"detalles\":[" + linea(cerdos, "8") + "]}").andExpect(status().isOk());
+        pedir(HttpMethod.POST, "/api/ordenes/" + orden + "/confirmar", "{\"detalles\":[" + precio(cerdos, "8", "90") + "]}").andExpect(status().isOk());
         pedir(HttpMethod.PUT, "/api/ordenes/" + orden, cuerpo(linea(cerdos, "5") + "," + linea(urea, "1"))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("PENDIENTE")).andExpect(jsonPath("$.detalles[*].cantidad", contains(5, 1)))
-                .andExpect(jsonPath("$.detalles[0].cantidadConfirmada").value(nullValue()));
+                .andExpect(jsonPath("$.detalles[0].cantidadConfirmada").value(nullValue())).andExpect(jsonPath("$.fechaConfirmacion").value(nullValue()))
+                .andExpect(jsonPath("$.total").value(nullValue()));
         pedir(HttpMethod.GET, "/api/ordenes?estado=PENDIENTE&size=1", null).andExpect(jsonPath("$.content[0].id").value(orden)).andExpect(jsonPath("$.content[0].detalles", hasSize(2)));
         pedir(HttpMethod.POST, "/api/ordenes/" + orden + "/anular", null).andExpect(jsonPath("$.estado").value("ANULADA"));
         pedir(HttpMethod.PUT, "/api/ordenes/" + orden, cuerpo(linea(cerdos, "5"))).andExpect(status().isBadRequest());
@@ -219,6 +227,10 @@ class OrdenesYBoletasTests {
 
     String linea(long variante, String cantidad) {
         return "{\"varianteId\":%d,\"cantidad\":%s}".formatted(variante, cantidad);
+    }
+
+    String precio(long variante, String cantidad, String costo) {
+        return detalle(variante, cantidad, costo);
     }
 
     String cuerpo(String lineas) {

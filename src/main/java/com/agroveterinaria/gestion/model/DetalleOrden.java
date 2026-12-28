@@ -30,6 +30,10 @@ public class DetalleOrden {
     @Column(precision = 10, scale = 2)
     private BigDecimal cantidadConfirmada;
 
+    /** El precio que dio el proveedor: null mientras se cotiza o si no tiene. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal costoUnitario;
+
     public BigDecimal esperada() {
         return cantidadConfirmada != null ? cantidadConfirmada : cantidad;
     }

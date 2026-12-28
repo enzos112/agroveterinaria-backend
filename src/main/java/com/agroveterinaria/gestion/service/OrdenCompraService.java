@@ -8,7 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 public interface OrdenCompraService {
-    Page<OrdenCompraDTO> listar(OrdenCompra.Estado estado, Pageable pageable);
+    Page<OrdenCompraDTO> listar(Boolean cotizacion, OrdenCompra.Estado estado, Pageable pageable);
     OrdenCompraDTO ver(Long id);
     OrdenCompraDTO crear(OrdenCompraRequest dto);
     /** Si ya estaba confirmada vuelve a quedar pendiente: el proveedor tiene que confirmar lo nuevo. */

@@ -44,6 +44,10 @@ public class DetalleVenta {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal precioUnitarioVenta;
 
+    /** El precio normal al venderlo: la diferencia con lo cobrado es el descuento. Vacío en los servicios y en las ventas anteriores a este dato. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal precioLista;
+
     /** Lo que costaba al venderlo. Vacío en los servicios y en las ventas anteriores a este dato. */
     @Column(precision = 10, scale = 2)
     private BigDecimal costoUnitario;
@@ -52,6 +56,11 @@ public class DetalleVenta {
     @PositiveOrZero
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal subtotal; // sin lo devuelto
+
+    /** Salió de un lote ya vencido, con precio rebajado. */
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean vencido;
 
     @Enumerated(EnumType.STRING)
     private TipoPrecio tipoPrecioAplicado; // PUBLICO, MAYORISTA, NEGOCIADO

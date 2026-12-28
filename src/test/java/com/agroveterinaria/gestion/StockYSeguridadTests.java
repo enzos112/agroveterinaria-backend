@@ -155,6 +155,57 @@ class StockYSeguridadTests {
     }
 
     @Test
+    void loVencidoSeVendeAparteYPuedeBajarDelCosto() throws Exception {
+        long vacuna = producto("UNIDAD", true); // cuesta 5
+        String hoy = LocalDate.now().toString();
+        comprar(vacuna, "4", hoy).andExpect(status().isOk());
+        vencer(vacuna, hoy);
+        comprar(vacuna, "5", VENCE).andExpect(status().isOk());
+        String venta = """
+                {"montoTotal":%s,"descuentoGlobal":0,"detalles":[{"varianteId":%d,"vencido":%s,"tipoItem":"PRODUCTO","cantidad":%s,"precioUnitarioPactado":%s,"tipoPrecio":"NEGOCIADO"}],"pagos":[{"monto":%s,"metodoPago":"YAPE"}]}
+                """;
+        // Rebajar bajo el costo es solo para lo vencido
+        pedir(HttpMethod.POST, "/api/ventas", vendedor, venta.formatted("6", vacuna, false, "3", "2", "6")).andExpect(status().isBadRequest());
+        // No completa con lo vigente
+        pedir(HttpMethod.POST, "/api/ventas", vendedor, venta.formatted("10", vacuna, true, "5", "2", "10")).andExpect(status().isBadRequest());
+        long id = idVenta(pedir(HttpMethod.POST, "/api/ventas", vendedor, venta.formatted("6", vacuna, true, "3", "2", "6")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.productos[0].nombreItem").value(containsString("vencido"))).andExpect(jsonPath("$.productos[0].descripcion").value(not(containsString("(")))));
+        assertEquals(List.of("1.00", "5.00"), stocks(vacuna));
+
+        anular(id, admin).andExpect(status().isOk());
+        assertEquals(List.of("4.00", "5.00"), stocks(vacuna));
+    }
+
+    @Test
+    void medioSacoCompradoTambienSeAbre() throws Exception {
+        long kilo = producto("KG", false), saco = presentacion(kilo, "50", true);
+        ingresar(saco, "1.5", null).andExpect(status().isOk());
+        for (int i = 0; i < 2; i++) pedir(HttpMethod.POST, "/api/productos/abrir/" + saco, admin, null).andExpect(status().isOk());
+        assertEquals(new BigDecimal("75.00"), lotesDe(kilo).stream().map(LoteProducto::getStockActual).reduce(BigDecimal.ZERO, BigDecimal::add));
+        pedir(HttpMethod.POST, "/api/productos/abrir/" + saco, admin, null).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void laVentaGuardaLoRebajadoYLoBajaAlDevolver() throws Exception {
+        long a = producto("UNIDAD", false), b = producto("UNIDAD", false); // precio normal 10
+        ingresar(a, "9", null).andExpect(status().isOk());
+        ingresar(b, "9", null).andExpect(status().isOk());
+        String linea = "{\"varianteId\":%d,\"tipoItem\":\"PRODUCTO\",\"cantidad\":%s,\"precioUnitarioPactado\":%s,\"tipoPrecio\":\"NEGOCIADO\"}";
+        String json = pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"montoTotal":58.4,"descuentoGlobal":0,"detalles":[%s,%s,%s],"pagos":[{"monto":58.4,"metodoPago":"YAPE"}]}
+                """.formatted(linea.formatted(a, "2", "9.7"), linea.formatted(b, "3", "9"), linea.formatted(a, "1", "12"))) // más caro no resta
+                .andExpect(status().isOk()).andExpect(jsonPath("$.descuentoAplicado").value(3.6))
+                .andExpect(jsonPath("$.productos[1].precioLista").value(10.0)).andExpect(jsonPath("$.productos[1].descuento").value(3.0))
+                .andReturn().getResponse().getContentAsString();
+        long venta = ((Number) JsonPath.read(json, "$.id")).longValue(), detalle = ((Number) JsonPath.read(json, "$.productos[1].id")).longValue();
+        BigDecimal antes = descontadoHoy();
+        devolver(venta, detalle, "1", "0", admin).andExpect(status().isOk()).andExpect(jsonPath("$.descuentoAplicado").value(2.6));
+        assertEquals(0, antes.subtract(descontadoHoy()).compareTo(BigDecimal.ONE));
+        anular(venta, admin).andExpect(status().isOk()); // lo anulado no cuenta
+        assertEquals(0, antes.subtract(descontadoHoy()).compareTo(new BigDecimal("3.6")));
+    }
+
+    @Test
     void unaVentaQueFallaNoDescuentaNada() throws Exception {
         long a = producto("UNIDAD", false), b = producto("UNIDAD", false);
         comprar(a, "5", null).andExpect(status().isOk());
@@ -294,7 +345,10 @@ class StockYSeguridadTests {
         abonar(cliente, "0", "EFECTIVO").andExpect(status().isBadRequest());
         abonar(cliente, "25", "EFECTIVO").andExpect(status().isOk()).andExpect(jsonPath("$.deudaActual").value(25.0));
         pedir(HttpMethod.GET, "/api/clientes/" + cliente + "/ventas-pendientes", vendedor, null)
-                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].totalVenta").value(30.0)).andExpect(jsonPath("$[0].saldo").value(25.0));
+                .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].total").value(30.0))
+                // La deuda dice de qué compra es y cuánto se pagó de ella
+                .andExpect(jsonPath("$[0].productos[0].cantidad").value(3.0))
+                .andExpect(jsonPath("$[0].pagos", hasSize(1))).andExpect(jsonPath("$[0].pagos[0].monto").value(5.0));
         abonar(cliente, "25", "YAPE").andExpect(status().isOk()).andExpect(jsonPath("$.deudaActual").value(0.0));
         pedir(HttpMethod.GET, "/api/clientes/" + cliente + "/ventas-pendientes", vendedor, null).andExpect(jsonPath("$", hasSize(0)));
 
@@ -509,7 +563,7 @@ class StockYSeguridadTests {
         pedir(HttpMethod.POST, "/api/gastos", vendedor, "{\"descripcion\":\"Pasaje\",\"monto\":5,\"categoria\":\"TRANSPORTE\"}")
                 .andExpect(status().isOk()).andExpect(content().string(not(containsString("$2a$"))));
         pedir(HttpMethod.GET, "/api/gastos", vendedor, null).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].usuario.nombreUsuario").value("vende"))
+                .andExpect(jsonPath("$[0].descripcion").value("Pasaje"))
                 .andExpect(content().string(not(containsString("contrasena"))));
     }
 
@@ -608,6 +662,15 @@ class StockYSeguridadTests {
         assertSubio(antes, despues, "gananciaNeta", "14.5");
         List<Number> ganancia = JsonPath.read(despues, "$.productos[?(@.nombre == '" + producto.getNombre() + " (UNIDAD)')].ganancia");
         assertEquals(20.0, ganancia.getFirst().doubleValue());
+
+        // Lo que menos se vende sale del inventario: aparece aunque no se haya vendido nada
+        Producto quieto = variantes.findById(producto("UNIDAD", false)).orElseThrow().getProducto();
+        long suya = variantes.findByProductoId(quieto.getId()).getFirst().getId();
+        comprar(suya, "3", null).andExpect(status().isOk());
+        String conQuieto = reporte();
+        String fila = "$.menosVendidos[?(@.nombre =~ /^%s( - .*)?$/)]";
+        assertEquals(List.of(0.0), JsonPath.<List<Number>>read(conQuieto, fila.formatted(quieto.getNombre()) + ".ventas").stream().map(Number::doubleValue).toList());
+        assertEquals(List.of(6.0), JsonPath.<List<Number>>read(conQuieto, fila.formatted(producto.getNombre()) + ".stock").stream().map(Number::doubleValue).toList());
     }
 
     @Test
@@ -622,7 +685,7 @@ class StockYSeguridadTests {
 
         byte[] excel = archivo("excel", LocalDate.now().minusDays(20), admin).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try (var libro = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(excel))) {
-            assertEquals(4, libro.getNumberOfSheets());
+            assertEquals(5, libro.getNumberOfSheets());
             for (String hoja : List.of("Ventas por día", "Productos")) {
                 var filas = libro.getSheet(hoja);
                 assertEquals(ventas, filas.getRow(filas.getLastRowNum()).getCell(2).getNumericCellValue(), 0.001, hoja);
@@ -828,6 +891,16 @@ class StockYSeguridadTests {
     ResultActions devolver(long venta, long linea, String cantidad, String vista, String token) throws Exception {
         return pedir(HttpMethod.POST, "/api/ventas/" + venta + "/devolver", token,
                 "{\"detalleId\":%d,\"cantidad\":%s,\"devueltaVista\":%s,\"motivo\":\"No le quedó\"}".formatted(linea, cantidad, vista));
+    }
+
+    /** El reporte de descuentos y el de ganancias deben decir lo mismo. */
+    BigDecimal descontadoHoy() throws Exception {
+        String rango = "?desde=" + LocalDate.now() + "&hasta=" + LocalDate.now();
+        String tablas = pedir(HttpMethod.GET, "/api/reportes/tablas/descuentos" + rango, admin, null).andReturn().getResponse().getContentAsString();
+        String ganancias = pedir(HttpMethod.GET, "/api/reportes" + rango, admin, null).andReturn().getResponse().getContentAsString();
+        BigDecimal total = new BigDecimal(JsonPath.read(tablas, "$.tarjetas[0].valor").toString());
+        assertEquals(0, total.compareTo(new BigDecimal(JsonPath.read(ganancias, "$.resumen.descuentos").toString())));
+        return total;
     }
 
     BigDecimal vendidoHoy() throws Exception {

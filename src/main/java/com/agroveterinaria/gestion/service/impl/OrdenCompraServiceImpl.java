@@ -15,7 +15,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +32,8 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<OrdenCompraDTO> listar(Estado estado, Pageable pageable) {
-        return ordenRepository.listar(estado, pageable).map(o -> OrdenCompraDTO.de(o, null));
+    public Page<OrdenCompraDTO> listar(Boolean cotizacion, Estado estado, Pageable pageable) {
+        return ordenRepository.listar(cotizacion, estado, pageable).map(o -> OrdenCompraDTO.de(o, null));
     }
 
     @Override
@@ -56,17 +55,19 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     @Transactional
     public OrdenCompraDTO modificar(Long id, OrdenCompraRequest dto) {
         OrdenCompra orden = abierta(id);
+        // Lo que cambió hay que volver a cotizarlo: los precios de antes ya no valen
         orden.setEstado(Estado.PENDIENTE);
+        orden.setFechaConfirmacion(null);
         llenar(orden, dto);
         return OrdenCompraDTO.de(orden, null);
     }
 
     private void llenar(OrdenCompra orden, OrdenCompraRequest dto) {
-        Map<Long, BigDecimal> cantidades = cantidades(dto.detalles());
-        if (cantidades.values().stream().anyMatch(c -> c.signum() == 0)) throw new IllegalArgumentException("Escribe cuánto quieres pedir de cada producto.");
+        Map<Long, OrdenCompraRequest.Linea> pedido = porVariante(dto.detalles(), OrdenCompraRequest.Linea::varianteId);
+        if (pedido.values().stream().map(OrdenCompraRequest.Linea::cantidad).anyMatch(c -> c.signum() == 0)) throw new IllegalArgumentException("Escribe cuánto quieres pedir de cada producto.");
         orden.setProveedor(proveedorRepository.findById(dto.proveedorId()).orElseThrow(() -> new RuntimeException("Proveedor no encontrado")));
         orden.setNota(dto.nota() == null || dto.nota().isBlank() ? null : dto.nota().trim());
-        Map<Long, VarianteProducto> variantes = varianteRepository.findAllById(cantidades.keySet()).stream()
+        Map<Long, VarianteProducto> variantes = varianteRepository.findAllById(pedido.keySet()).stream()
                 .collect(Collectors.toMap(VarianteProducto::getId, Function.identity()));
         orden.getDetalles().clear();
         dto.detalles().forEach(linea -> {
@@ -84,15 +85,23 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
     @Transactional
     public OrdenCompraDTO confirmar(Long id, ConfirmarOrdenRequest dto) {
         OrdenCompra orden = abierta(id);
-        Map<Long, BigDecimal> cantidades = cantidades(dto.detalles());
-        if (!cantidades.keySet().equals(orden.getDetalles().stream().map(d -> d.getVariante().getId()).collect(Collectors.toSet()))) {
+        Map<Long, ConfirmarOrdenRequest.Linea> respuesta = porVariante(dto.detalles(), ConfirmarOrdenRequest.Linea::varianteId);
+        if (!respuesta.keySet().equals(orden.getDetalles().stream().map(d -> d.getVariante().getId()).collect(Collectors.toSet()))) {
             throw new IllegalArgumentException("La orden cambió. Ábrela de nuevo y vuelve a confirmar.");
         }
-        if (cantidades.values().stream().allMatch(c -> c.signum() == 0)) {
-            throw new IllegalArgumentException("El proveedor no tiene ningún producto: mejor anula la orden.");
+        if (respuesta.values().stream().allMatch(l -> l.cantidad().signum() == 0)) {
+            throw new IllegalArgumentException("El proveedor no tiene ningún producto: mejor anula la cotización.");
         }
-        orden.getDetalles().forEach(d -> d.setCantidadConfirmada(cantidades.get(d.getVariante().getId())));
+        if (respuesta.values().stream().anyMatch(l -> l.cantidad().signum() > 0 && l.costoUnitario() == null)) {
+            throw new IllegalArgumentException("Escribe el precio de cada producto que te manda.");
+        }
+        orden.getDetalles().forEach(d -> {
+            ConfirmarOrdenRequest.Linea linea = respuesta.get(d.getVariante().getId());
+            d.setCantidadConfirmada(linea.cantidad());
+            d.setCostoUnitario(linea.cantidad().signum() > 0 ? linea.costoUnitario() : null);
+        });
         orden.setEstado(Estado.CONFIRMADA);
+        if (orden.getFechaConfirmacion() == null) orden.setFechaConfirmacion(LocalDate.now());
         return OrdenCompraDTO.de(orden, null);
     }
 
@@ -104,8 +113,8 @@ public class OrdenCompraServiceImpl implements OrdenCompraService {
         return OrdenCompraDTO.de(orden, null);
     }
 
-    private static Map<Long, BigDecimal> cantidades(List<OrdenCompraRequest.Linea> lineas) {
-        return lineas.stream().collect(Collectors.toMap(OrdenCompraRequest.Linea::varianteId, OrdenCompraRequest.Linea::cantidad, (a, b) -> {
+    private static <T> Map<Long, T> porVariante(List<T> lineas, Function<T, Long> varianteId) {
+        return lineas.stream().collect(Collectors.toMap(varianteId, Function.identity(), (a, b) -> {
             throw new IllegalArgumentException("Hay un producto repetido en la orden.");
         }));
     }

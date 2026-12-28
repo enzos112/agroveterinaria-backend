@@ -26,6 +26,8 @@ public interface CompraRepository extends JpaRepository<Compra, Long> {
                                   @Param("fechaFin") LocalDate fechaFin,
                                   Pageable pageable);
 
+    List<Compra> findByCostoFleteGreaterThan(BigDecimal minimo);
+
     @Query("SELECT c.id FROM Compra c WHERE c.orden.id = :ordenId")
     Optional<Long> idPorOrden(Long ordenId);
 

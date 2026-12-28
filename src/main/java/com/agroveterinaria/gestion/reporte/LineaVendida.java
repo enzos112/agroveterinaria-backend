@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 /** Un producto o servicio dentro de una venta, con lo necesario para saber cuánto dejó. */
 public record LineaVendida(Long ventaId, LocalDateTime fecha, String producto, String presentacion, String servicio,
                            BigDecimal vendida, BigDecimal devuelta, BigDecimal subtotal,
-                           BigDecimal costoUnitario, BigDecimal costoBaseActual, BigDecimal factor) {
+                           BigDecimal costoUnitario, BigDecimal costoBaseActual, BigDecimal factor, Long productoId) {
 
     /** La misma cuenta que DetalleVentaRepository.vendidoEntre, a partir del detalle ya cargado. */
     public static LineaVendida de(DetalleVenta d) {
@@ -20,7 +20,7 @@ public record LineaVendida(Long ventaId, LocalDateTime fecha, String producto, S
         return new LineaVendida(d.getVenta().getId(), d.getVenta().getFechaVenta(), p == null ? null : p.getNombre(),
                 v == null ? null : v.getNombreVariante(), d.getServicio() == null ? null : d.getServicio().getNombre(),
                 d.getCantidad(), d.getCantidadDevuelta(), d.getSubtotal(), d.getCostoUnitario(),
-                p == null ? null : p.getPrecioCompra(), v == null ? null : v.getFactorConversion());
+                p == null ? null : p.getPrecioCompra(), v == null ? null : v.getFactorConversion(), p == null ? null : p.getId());
     }
 
     public String nombre() {

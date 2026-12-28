@@ -33,6 +33,7 @@ public class Venta {
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal totalVenta;
 
+    /** Suma de lo rebajado en cada producto, sin lo devuelto. Ya está restado en totalVenta. */
     @PositiveOrZero
     @Column(precision = 10, scale = 2)
     private BigDecimal montoDescuentoGlobal = BigDecimal.ZERO;

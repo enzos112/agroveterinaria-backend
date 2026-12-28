@@ -25,6 +25,10 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
     @Query("SELECT v FROM Venta v LEFT JOIN FETCH v.cliente WHERE v.fechaVenta >= :inicio AND v.fechaVenta < :fin ORDER BY v.fechaVenta, v.id")
     List<Venta> entre(LocalDateTime inicio, LocalDateTime fin);
 
+    @Query("SELECT COALESCE(SUM(v.montoDescuentoGlobal), 0) FROM Venta v WHERE v.fechaVenta >= :inicio AND v.fechaVenta < :fin "
+            + "AND v.estado <> com.agroveterinaria.gestion.model.Venta.EstadoVenta.ANULADO")
+    BigDecimal sumarDescuentos(LocalDateTime inicio, LocalDateTime fin);
+
     @Query("SELECT v FROM Venta v JOIN FETCH v.cliente c WHERE v.estado = 'PENDIENTE_PAGO' ORDER BY c.nombreCompleto, c.id, v.fechaVenta, v.id")
     List<Venta> porCobrar();
 }

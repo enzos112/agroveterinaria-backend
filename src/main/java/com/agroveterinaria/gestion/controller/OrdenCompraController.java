@@ -24,9 +24,9 @@ public class OrdenCompraController {
     private final OrdenCompraService ordenService;
 
     @GetMapping
-    public Page<OrdenCompraDTO> listar(@RequestParam(required = false) OrdenCompra.Estado estado,
+    public Page<OrdenCompraDTO> listar(@RequestParam(required = false) Boolean cotizacion, @RequestParam(required = false) OrdenCompra.Estado estado,
                                        @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ordenService.listar(estado, pageable);
+        return ordenService.listar(cotizacion, estado, pageable);
     }
 
     @GetMapping("/{id}")

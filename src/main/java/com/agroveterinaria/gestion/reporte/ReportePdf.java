@@ -34,6 +34,7 @@ public class ReportePdf extends PdfBase {
         productos("Productos más vendidos", "Los " + TOP + " primeros, por lo que vendiste en soles.", r.productos());
         productos("Productos que más ganancia dejan", "Los " + TOP + " primeros, por ganancia: ventas menos costo.",
                 r.productos().stream().sorted(Comparator.comparing(ProductoVendido::ganancia).reversed()).toList());
+        menosVendidos();
         gastos();
         nota(notas(r.resumen().costosAproximados()));
     }
@@ -44,7 +45,7 @@ public class ReportePdf extends PdfBase {
         Resumen s = r.resumen();
         boolean pierde = s.gananciaNeta().signum() < 0;
         PdfPTable t = tabla(1, 1, 1, 1);
-        tarjeta(t, "Vendiste", soles(s.ventas()), s.cantidadVentas() + (s.cantidadVentas() == 1 ? " venta" : " ventas"), TEXTO);
+        tarjeta(t, "Vendiste", soles(s.ventas()), s.cantidadVentas() + (s.cantidadVentas() == 1 ? " venta" : " ventas") + ", con " + soles(s.descuentos()) + " de descuento", TEXTO);
         tarjeta(t, "Ganancia bruta", soles(s.gananciaBruta()), porcentaje(s.margen()) + " de lo vendido", TEXTO);
         tarjeta(t, "Gastos y fletes", soles(s.gastos().add(s.fletes())), r.gastos().size() + (r.gastos().size() == 1 ? " gasto" : " gastos"), TEXTO);
         tarjeta(t, nombreNeta(r), soles(s.gananciaNeta()), "Después de costos y gastos", pierde ? ROJO : VERDE);
@@ -139,6 +140,19 @@ public class ReportePdf extends PdfBase {
             fila(t, i, 2, String.valueOf(i + 1), p.nombre(), cantidad(p.cantidad()), soles(p.ventas()), soles(p.costo()), soles(p.ganancia()), porcentaje(p.margen()));
         }
         cerrar(t, productos.isEmpty(), "No hubo ventas en estas fechas.", 2);
+    }
+
+    private void menosVendidos() {
+        List<PocoVendido> lista = r.menosVendidos().stream().limit(TOP).toList();
+        seccion("Productos que menos se venden", "Los " + TOP + " primeros de los que tienes en la tienda. Conviene darles movimiento.", 90 + 24 * lista.size());
+        PdfPTable t = tabla(0.5f, 3.6f, 1.3f, 2, 1.4f, 1.5f);
+        titulos(t, 2, "N.º", "Producto", "Vendido", "Te queda", "Te costó", "Última venta");
+        for (int i = 0; i < lista.size(); i++) {
+            PocoVendido p = lista.get(i);
+            fila(t, i, 2, String.valueOf(i + 1), p.nombre(), soles(p.ventas()), cantidad(p.stock()) + " " + p.unidad(), soles(p.valor()),
+                    p.ultimaVenta() == null ? "Nunca" : fecha(p.ultimaVenta().toLocalDate(), false));
+        }
+        cerrar(t, lista.isEmpty(), "No hay productos con stock.", 2);
     }
 
     private void gastos() {

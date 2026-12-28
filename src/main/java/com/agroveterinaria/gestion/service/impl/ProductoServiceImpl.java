@@ -10,6 +10,7 @@ import com.agroveterinaria.gestion.dto.response.ProductoResponseDTO;
 import com.agroveterinaria.gestion.dto.response.VarianteResponseDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
+import com.agroveterinaria.gestion.service.HistorialPrecios;
 import com.agroveterinaria.gestion.service.InventarioService;
 import com.agroveterinaria.gestion.service.ProductoService;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final MarcaRepository marcaRepository;
     private final ProveedorRepository proveedorRepository;
     private final InventarioService inventarioService;
+    private final HistorialPrecios historialPrecios;
 
     @Override
     @Transactional
@@ -86,6 +88,7 @@ public class ProductoServiceImpl implements ProductoService {
             guardarSinPerder(envase);
         }
 
+        historialPrecios.anotar(List.of(guardado.getId()), CambioPrecio.Motivo.EDICION);
         return mapToDTO(guardado);
     }
 
@@ -140,6 +143,7 @@ public class ProductoServiceImpl implements ProductoService {
         }
 
         Producto actualizado = productoRepository.save(producto);
+        historialPrecios.anotar(List.of(actualizado.getId()), CambioPrecio.Motivo.EDICION);
         return mapToDTO(actualizado);
     }
 
@@ -155,6 +159,7 @@ public class ProductoServiceImpl implements ProductoService {
         llenarEnvase(variante, dto);
         copiar(dto, variante);
         guardarSinPerder(variante);
+        historialPrecios.anotar(List.of(producto.getId()), CambioPrecio.Motivo.EDICION);
         return mapToDTO(producto);
     }
 
@@ -172,6 +177,7 @@ public class ProductoServiceImpl implements ProductoService {
         }
         guardarSinPerder(variante);
         inventarioService.actualizarTotal(producto);
+        historialPrecios.anotar(List.of(producto.getId()), CambioPrecio.Motivo.EDICION);
         return mapToDTO(producto);
     }
 
@@ -203,6 +209,7 @@ public class ProductoServiceImpl implements ProductoService {
         crearVariantePorDefecto(producto);
         guardarSinPerder(envase);
         inventarioService.actualizarTotal(producto);
+        historialPrecios.anotar(List.of(producto.getId()), CambioPrecio.Motivo.EDICION);
         return mapToDTO(producto);
     }
 

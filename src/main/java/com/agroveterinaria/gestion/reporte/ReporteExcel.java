@@ -28,6 +28,7 @@ public class ReporteExcel extends ExcelBase {
         resumen();
         periodos();
         productos();
+        menosVendidos();
         gastos();
     }
 
@@ -58,6 +59,7 @@ public class ReporteExcel extends ExcelBase {
 
         f = seccion(hoja, f, 4, "Datos útiles");
         renglon(hoja, f++, "Venta promedio", s.ventaPromedio(), Color.WHITE, TEXTO);
+        renglon(hoja, f++, "Descuentos, ya restados", s.descuentos(), Color.WHITE, TEXTO);
         poner(hoja, f, 0, "Margen sobre lo vendido", dato(Color.WHITE, HorizontalAlignment.LEFT, TEXTO_LIBRE));
         poner(hoja, f++, 1, s.margen(), dato(Color.WHITE, HorizontalAlignment.RIGHT, PORCENTAJE));
         f++;
@@ -129,6 +131,15 @@ public class ReporteExcel extends ExcelBase {
         var formato = hoja.getSheetConditionalFormatting();
         formato.addConditionalFormatting(new CellRangeAddress[]{new CellRangeAddress(f + 1, f + n, 4, 4)},
                 formato.createConditionalFormattingRule(new XSSFColor(rgb(AZUL_MEDIO), null)));
+    }
+
+    private void menosVendidos() {
+        XSSFSheet hoja = hoja("Menos vendidos", AZUL_CLARO, 44, 17, 14, 18, 17, 18);
+        tabla(hoja, 4, new String[]{"Producto", "Vendido", "Te queda", "Unidad", "Te costó", "Última venta"},
+                new String[]{TEXTO_LIBRE, SOLES, CANTIDAD, TEXTO_LIBRE, SOLES, "dd/mm/yyyy"},
+                r.menosVendidos().stream().map(p -> new Object[]{p.nombre(), p.ventas(), p.stock(), p.unidad(), p.valor(), p.ultimaVenta()}).toList(),
+                "No hay productos con stock.");
+        hoja.createFreezePane(1, 5);
     }
 
     private void gastos() {

@@ -47,7 +47,7 @@ public class InventarioServiceImpl implements InventarioService {
 
     @Override
     public void vender(DetalleVenta detalle) {
-        descontar(detalle.getVariante(), detalle.getCantidad()).forEach((lote, cantidad) -> {
+        descontar(detalle.getVariante(), detalle.getCantidad(), detalle.isVencido()).forEach((lote, cantidad) -> {
             SalidaLote salida = new SalidaLote();
             salida.setDetalle(detalle);
             salida.setLote(lote);
@@ -113,9 +113,13 @@ public class InventarioServiceImpl implements InventarioService {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Falta una presentación de 1 unidad base para vender suelto."));
 
+        // Medio saco comprado como 0.5 también se abre: pasa lo que trae
+        LocalDate hoy = LocalDate.now();
+        BigDecimal queda = sumar(loteRepository.conStock(varianteId).stream().filter(l -> !l.vencido(hoy)).toList());
+        BigDecimal abre = queda.signum() > 0 ? queda.min(BigDecimal.ONE) : BigDecimal.ONE;
         // El primero en salir es el que vence antes
-        LocalDate vence = descontar(cerrada, BigDecimal.ONE).keySet().iterator().next().getFechaVencimiento();
-        crearLote(suelta, cerrada.getFactorConversion(), vence, LocalDate.now());
+        LocalDate vence = descontar(cerrada, abre, false).keySet().iterator().next().getFechaVencimiento();
+        crearLote(suelta, cerrada.getFactorConversion().multiply(abre).setScale(2, RoundingMode.HALF_UP), vence, hoy);
         actualizarTotal(cerrada.getProducto());
         return cerrada.getProducto();
     }
@@ -151,22 +155,22 @@ public class InventarioServiceImpl implements InventarioService {
         return producto;
     }
 
-    /** Saca de los lotes que vencen antes, sin tocar los vencidos. Devuelve cuánto salió de cada uno, en ese orden. */
-    private Map<LoteProducto, BigDecimal> descontar(VarianteProducto variante, BigDecimal cantidad) {
+    /** Saca de los lotes que vencen antes: solo de los vigentes o, si se pide, solo de los vencidos. Devuelve cuánto salió de cada uno, en ese orden. */
+    private Map<LoteProducto, BigDecimal> descontar(VarianteProducto variante, BigDecimal cantidad, boolean vencidos) {
         LocalDate hoy = LocalDate.now();
         Map<Boolean, List<LoteProducto>> porVigencia = loteRepository.conStock(variante.getId()).stream()
-                .collect(Collectors.partitioningBy(l -> !l.vencido(hoy)));
-        List<LoteProducto> vigentes = porVigencia.get(true);
-        BigDecimal disponible = sumar(vigentes);
+                .collect(Collectors.partitioningBy(l -> l.vencido(hoy)));
+        List<LoteProducto> elegidos = porVigencia.get(vencidos);
+        BigDecimal disponible = sumar(elegidos);
         if (disponible.compareTo(cantidad) < 0) {
-            BigDecimal vencido = sumar(porVigencia.get(false));
-            throw new IllegalArgumentException("Stock insuficiente de " + nombre(variante) + ": quedan " + texto(disponible)
-                    + (vencido.signum() > 0 ? " (más " + texto(vencido) + " vencidos, que no se pueden vender)." : "."));
+            BigDecimal vencido = vencidos ? BigDecimal.ZERO : sumar(porVigencia.get(true));
+            throw new IllegalArgumentException("Stock insuficiente de " + nombre(variante) + (vencidos ? " vencido" : "") + ": quedan " + texto(disponible)
+                    + (vencido.signum() > 0 ? " (más " + texto(vencido) + " vencidos, que se venden aparte)." : "."));
         }
 
         Map<LoteProducto, BigDecimal> salidas = new LinkedHashMap<>();
         BigDecimal pendiente = cantidad;
-        for (LoteProducto lote : vigentes) {
+        for (LoteProducto lote : elegidos) {
             if (pendiente.signum() == 0) break;
             BigDecimal sale = lote.getStockActual().min(pendiente);
             lote.setStockActual(lote.getStockActual().subtract(sale));

@@ -1,7 +1,6 @@
 package com.agroveterinaria.gestion.service.impl;
 
 import com.agroveterinaria.gestion.dto.request.AbonoDTO;
-import com.agroveterinaria.gestion.dto.response.VentaPendienteDTO;
 import com.agroveterinaria.gestion.model.*;
 import com.agroveterinaria.gestion.repository.*;
 import com.agroveterinaria.gestion.service.ClienteService;
@@ -67,13 +66,6 @@ public class ClienteServiceImpl implements ClienteService {
     @Transactional
     public void eliminar(Long id) {
         clienteRepository.deleteById(id);
-    }
-
-    @Override
-    public List<VentaPendienteDTO> ventasPendientes(Long id) {
-        return ventaRepository.findByClienteIdAndEstadoOrderByIdAsc(id, Venta.EstadoVenta.PENDIENTE_PAGO).stream()
-                .map(v -> new VentaPendienteDTO(v.getId(), v.getFechaVenta(), v.getTotalVenta(), saldo(v)))
-                .toList();
     }
 
     /** El abono paga primero las ventas más antiguas y entra a la caja abierta. */

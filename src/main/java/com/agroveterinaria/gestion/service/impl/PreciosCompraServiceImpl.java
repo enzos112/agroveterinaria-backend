@@ -1,11 +1,14 @@
 package com.agroveterinaria.gestion.service.impl;
 
 import com.agroveterinaria.gestion.dto.response.PreciosCompraDTO;
+import com.agroveterinaria.gestion.dto.response.PreciosCompraDTO.Cambio;
 import com.agroveterinaria.gestion.dto.response.PreciosCompraDTO.Mes;
+import com.agroveterinaria.gestion.model.CambioPrecio;
 import com.agroveterinaria.gestion.model.DetalleCompra;
 import com.agroveterinaria.gestion.model.VarianteProducto;
 import com.agroveterinaria.gestion.reporte.ReporteTablas;
 import com.agroveterinaria.gestion.reporte.ReporteTablas.*;
+import com.agroveterinaria.gestion.repository.CambioPrecioRepository;
 import com.agroveterinaria.gestion.repository.DetalleCompraRepository;
 import com.agroveterinaria.gestion.repository.VarianteProductoRepository;
 import com.agroveterinaria.gestion.service.PreciosCompraService;
@@ -16,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -35,6 +39,7 @@ public class PreciosCompraServiceImpl implements PreciosCompraService {
 
     private final DetalleCompraRepository detalleRepository;
     private final VarianteProductoRepository varianteRepository;
+    private final CambioPrecioRepository cambioRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -53,10 +58,24 @@ public class PreciosCompraServiceImpl implements PreciosCompraService {
         }).toList();
         List<PreciosCompraDTO.Proveedor> proveedores = compras.stream().map(d -> d.getCompra().getProveedor()).distinct()
                 .map(p -> new PreciosCompraDTO.Proveedor(p.getId(), p.getNombreEmpresa())).sorted(Comparator.comparing(PreciosCompraDTO.Proveedor::nombre)).toList();
-        return new PreciosCompraDTO(meses, proveedores, tablas(variante, desde, hoy, compras, meses, porMes));
+        List<CambioPrecio> historial = cambioRepository.findByVarianteIdOrderById(varianteId);
+        return new PreciosCompraDTO(meses, proveedores, tablas(variante, desde, hoy, compras, meses, porMes, historial), cambios(varianteId, desde, historial));
     }
 
-    private static ReporteTablas tablas(VarianteProducto v, LocalDate desde, LocalDate hoy, List<DetalleCompra> compras, List<Mes> meses, Map<LocalDate, List<DetalleCompra>> porMes) {
+    /** Antes de que existiera el historial solo se conoce el costo de cada compra. Incluye el último valor previo a «desde», para que la línea no nazca a medias. */
+    private List<Cambio> cambios(Long varianteId, LocalDate desde, List<CambioPrecio> historial) {
+        LocalDateTime inicio = desde.atStartOfDay();
+        List<Cambio> cambios = new ArrayList<>();
+        LocalDate primero = historial.isEmpty() ? LocalDate.now().plusDays(1) : historial.getFirst().getFecha().toLocalDate();
+        detalleRepository.costosDe(varianteId, null, desde).stream().filter(d -> d.getCompra().getFechaCompra().isBefore(primero))
+                .forEach(d -> cambios.add(new Cambio(d.getCompra().getFechaCompra().atStartOfDay(), d.getCostoUnitario(), null)));
+        historial.stream().filter(c -> c.getFecha().isBefore(inicio)).reduce((a, b) -> b).ifPresent(c -> cambios.add(new Cambio(inicio, c.getCosto(), c.getPrecioVenta())));
+        historial.stream().filter(c -> !c.getFecha().isBefore(inicio)).forEach(c -> cambios.add(new Cambio(c.getFecha(), c.getCosto(), c.getPrecioVenta())));
+        return cambios;
+    }
+
+    private static ReporteTablas tablas(VarianteProducto v, LocalDate desde, LocalDate hoy, List<DetalleCompra> compras, List<Mes> meses, Map<LocalDate, List<DetalleCompra>> porMes,
+                                        List<CambioPrecio> historial) {
         List<Mes> conCompras = meses.stream().filter(m -> m.promedio() != null).toList();
         List<List<Object>> filasMes = new ArrayList<>();
         BigDecimal anterior = null;
@@ -74,6 +93,18 @@ public class PreciosCompraServiceImpl implements PreciosCompraService {
         List<List<Object>> detalle = compras.reversed().stream().map(d -> fila(d.getCompra().getFechaCompra(), d.getCompra().getProveedor().getNombreEmpresa(),
                 d.getCompra().getNumeroDocumento(), d.getCantidadComprada(), d.getCostoUnitario())).toList();
 
+        List<List<Object>> filasCambio = new ArrayList<>();
+        CambioPrecio previo = null;
+        for (CambioPrecio c : historial) {
+            if (!c.getFecha().isBefore(desde.atStartOfDay())) {
+                filasCambio.add(fila(c.getFecha(), switch (c.getMotivo()) { case INICIAL -> "Primer registro"; case COMPRA -> "Compra"; case EDICION -> "Edición"; },
+                        previo == null ? null : previo.getCosto(), c.getCosto(), previo == null ? null : previo.getPrecioVenta(), c.getPrecioVenta(),
+                        c.getPrecioVenta().subtract(c.getCosto())));
+            }
+            previo = c;
+        }
+        Collections.reverse(filasCambio);
+
         List<Tarjeta> tarjetas = new ArrayList<>();
         if (conCompras.isEmpty()) {
             tarjetas.add(new Tarjeta("Compras", 0, ENTERO, "No hubo en estos meses"));
@@ -86,7 +117,7 @@ public class PreciosCompraServiceImpl implements PreciosCompraService {
                     conCompras.size() == 1 ? "Solo hay compras de un mes" : numero(cambio(primero.promedio(), ultimo.promedio()).abs()) + " desde " + NOMBRE_MES.format(primero.mes())));
             tarjetas.add(new Tarjeta("Proveedor más barato", filasProveedor.getFirst().getFirst(), TEXTO, "Promedio de todo el período"));
         }
-        return new ReporteTablas("precios", "Precios de compra: " + v.getProducto().getNombre() + " (" + v.getNombreVariante() + ")", desde, hoy, tarjetas, List.of(
+        return new ReporteTablas("precios", "Historial de precios: " + v.getProducto().getNombre() + " (" + v.getNombreVariante() + ")", desde, hoy, tarjetas, List.of(
                 Seccion.de("Por mes", "El promedio toma en cuenta la cantidad: una compra de 100 pesa más que una de 2.", "No hubo compras en estos meses.",
                         List.of(col("Mes", TEXTO), col("Costo promedio", SOLES), col("Cambio", SOLES), col("Cambio %", PORCENTAJE), col("Más barato", SOLES), col("Más caro", SOLES),
                                 col("Cantidad", CANTIDAD)), filasMes),
@@ -94,7 +125,10 @@ public class PreciosCompraServiceImpl implements PreciosCompraService {
                         List.of(col("Proveedor", TEXTO), col("Costo promedio", SOLES), col("Más barato", SOLES), col("Más caro", SOLES), col("Último costo", SOLES),
                                 col("Última compra", FECHA), col("Cantidad", CANTIDAD)), filasProveedor),
                 Seccion.de("Cada compra", "De la más nueva a la más antigua.", "No hubo compras en estos meses.",
-                        List.of(col("Fecha", FECHA), col("Proveedor", TEXTO), col("Documento", TEXTO), col("Cantidad", CANTIDAD), col("Costo c/u", SOLES)), detalle)
+                        List.of(col("Fecha", FECHA), col("Proveedor", TEXTO), col("Documento", TEXTO), col("Cantidad", CANTIDAD), col("Costo c/u", SOLES)), detalle),
+                Seccion.de("Cambios de precio", "Cada vez que cambió lo que cuesta o a cuánto se vende. El precio nuevo vale también para lo que ya había en la tienda.", "Aún no hay cambios guardados.",
+                        List.of(col("Fecha", FECHA_HORA), col("Por qué", TEXTO), col("Costaba", SOLES), col("Cuesta", SOLES), col("Se vendía a", SOLES), col("Se vende a", SOLES),
+                                col("Ganas c/u", SOLES)), filasCambio)
         ), "Es lo que pagaste por cada uno, sin flete ni bonificaciones. Los meses sin compras no aparecen.");
     }
 

@@ -75,7 +75,7 @@ public final class Estilo {
         return (monto.signum() < 0 ? "-S/ " : "S/ ") + numero("#,##0.00", monto.abs());
     }
 
-    static String cantidad(BigDecimal valor) {
+    public static String cantidad(BigDecimal valor) {
         return numero("#,##0.##", valor);
     }
 
@@ -93,7 +93,7 @@ public final class Estilo {
         return desde.equals(hasta) ? LARGA.format(desde) : "Del " + LARGA.format(desde) + " al " + LARGA.format(hasta);
     }
 
-    static String fecha(LocalDate fecha, boolean porMes) {
+    public static String fecha(LocalDate fecha, boolean porMes) {
         return fecha.format(DateTimeFormatter.ofPattern(porMes ? "MMMM yyyy" : "EEE dd/MM/yyyy", PERU));
     }
 

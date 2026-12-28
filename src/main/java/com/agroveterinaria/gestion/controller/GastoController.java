@@ -1,6 +1,7 @@
 package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.dto.request.CrearGastoDTO;
+import com.agroveterinaria.gestion.dto.response.GastoDTO;
 import com.agroveterinaria.gestion.model.Gasto;
 import com.agroveterinaria.gestion.service.GastoService;
 import jakarta.validation.Valid;
@@ -23,7 +24,7 @@ public class GastoController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Gasto>> listar() {
+    public ResponseEntity<List<GastoDTO>> listar() {
         return ResponseEntity.ok(gastoService.listarGastosRecientes());
     }
 }

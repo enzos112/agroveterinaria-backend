@@ -9,7 +9,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Lo que se le pide a un proveedor. Se modifica mientras está pendiente, él confirma lo que tiene y al llegar se registra como compra. */
+/** Nace como cotización, sin precios. Cuando el proveedor responde cuánto manda y a qué precio, pasa a ser orden de compra; al llegar se registra como compra. */
 @Getter
 @Setter
 @Entity
@@ -29,6 +29,9 @@ public class OrdenCompra {
 
     @Column(nullable = false)
     private LocalDate fecha;
+
+    /** El día que pasó de cotización a orden de compra; null mientras se cotiza. */
+    private LocalDate fechaConfirmacion;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

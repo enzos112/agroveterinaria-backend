@@ -11,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import com.agroveterinaria.gestion.dto.request.RegistrarCompraDTO;
 import com.agroveterinaria.gestion.dto.response.CompraRegistradaDTO;
+import com.agroveterinaria.gestion.dto.response.CompraPorPagarDTO;
 import com.agroveterinaria.gestion.dto.response.DeudaProveedorDTO;
 import com.agroveterinaria.gestion.dto.request.PagoCompraRequest;
 import com.agroveterinaria.gestion.model.Compra;
@@ -101,5 +102,10 @@ public class CompraController {
     @GetMapping("/deudas")
     public ResponseEntity<List<DeudaProveedorDTO>> obtenerDeudas() {
         return ResponseEntity.ok(compraService.obtenerDeudasPorProveedor());
+    }
+
+    @GetMapping("/deudas/{proveedorId}")
+    public List<CompraPorPagarDTO> porPagarA(@PathVariable Long proveedorId) {
+        return compraService.porPagarA(proveedorId);
     }
 }

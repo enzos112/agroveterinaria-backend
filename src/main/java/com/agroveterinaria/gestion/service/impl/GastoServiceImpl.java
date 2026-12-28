@@ -1,10 +1,12 @@
 package com.agroveterinaria.gestion.service.impl;
 
 import com.agroveterinaria.gestion.dto.request.CrearGastoDTO;
+import com.agroveterinaria.gestion.dto.response.GastoDTO;
 import com.agroveterinaria.gestion.model.ArqueoCaja;
 import com.agroveterinaria.gestion.model.Gasto;
 import com.agroveterinaria.gestion.model.Usuario;
 import com.agroveterinaria.gestion.repository.ArqueoCajaRepository;
+import com.agroveterinaria.gestion.repository.CompraRepository;
 import com.agroveterinaria.gestion.repository.GastoRepository;
 import com.agroveterinaria.gestion.repository.UsuarioRepository;
 import com.agroveterinaria.gestion.service.GastoService;
@@ -13,13 +15,17 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class GastoServiceImpl implements GastoService {
 
     private final GastoRepository gastoRepository;
+    private final CompraRepository compraRepository;
     private final ArqueoCajaRepository arqueoCajaRepository;
     private final UsuarioRepository usuarioRepository;
 
@@ -53,7 +59,9 @@ public class GastoServiceImpl implements GastoService {
     }
 
     @Override
-    public List<Gasto> listarGastosRecientes() {
-        return gastoRepository.findByOrderByFechaDesc();
+    public List<GastoDTO> listarGastosRecientes() {
+        // El flete se lee de la compra y no se guarda otra vez: la ganancia ya lo resta desde ahí
+        return Stream.concat(gastoRepository.findAll().stream().map(GastoDTO::de), compraRepository.findByCostoFleteGreaterThan(BigDecimal.ZERO).stream().map(GastoDTO::flete))
+                .sorted(Comparator.comparing(GastoDTO::fecha).reversed()).toList();
     }
 }

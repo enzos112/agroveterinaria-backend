@@ -370,8 +370,10 @@ class CajaYGastosTests {
     }
 
     @Test
-    void lasMarcasYUnidadesNoSeRepiten() throws Exception {
-        for (String ruta : List.of("/api/marcas", "/api/unidades")) {
+    void lasMarcasNoSeRepitenYLasUnidadesSonFijas() throws Exception {
+        pedir(HttpMethod.POST, "/api/unidades", admin, "{}").andExpect(status().is4xxClientError());
+        assertTrue(texto(pedir(HttpMethod.GET, "/api/unidades/todas", admin, null).andExpect(status().isOk())).contains("MILILITROS"));
+        for (String ruta : List.of("/api/marcas")) {
             String una = unico(), otra = unico(), datos = "{\"nombre\":\"%s\",\"abreviatura\":\"XX\"}";
             pedir(HttpMethod.POST, ruta, admin, datos.formatted(una)).andExpect(status().isOk());
             pedir(HttpMethod.POST, ruta, admin, datos.formatted(una.toLowerCase())).andExpect(status().isBadRequest()).andExpect(mensaje("ya existe"));

@@ -29,9 +29,4 @@ public class DetalleCompraRequest {
 
     @FutureOrPresent(message = "La fecha de vencimiento ya pasó: elige desde hoy en adelante")
     private LocalDate fechaVencimiento;
-
-    /** Opcional: el nuevo precio de venta al público, si se cambia al comprar. */
-    @Positive(message = "El precio de venta debe ser mayor a 0")
-    @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
-    private BigDecimal precioVenta;
 }
