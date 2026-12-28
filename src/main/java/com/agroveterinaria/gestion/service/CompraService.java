@@ -20,5 +20,7 @@ public interface CompraService {
     List<CompraPorPagarDTO> porPagarA(Long proveedorId);
     List<PagoProveedor> listarPagos(Long compraId);
     Compra pagar(Long compraId, PagoCompraRequest dto);
+    /** Un solo pago para todo lo que se le debe: cubre primero las compras más antiguas. */
+    void pagarDeudas(Long proveedorId, PagoCompraRequest dto);
     Compra anularPago(Long compraId, Long pagoId);
 }

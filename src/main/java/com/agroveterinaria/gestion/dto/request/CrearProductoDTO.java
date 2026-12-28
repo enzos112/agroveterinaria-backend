@@ -38,6 +38,11 @@ public class CrearProductoDTO {
     @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioVenta;
 
+    /** Cuánto se quiere ganar sobre el costo, en %. */
+    @PositiveOrZero(message = "La ganancia no puede ser negativa")
+    @Digits(integer = 4, fraction = 2, message = "Escribe una ganancia de hasta 9999%")
+    private BigDecimal margen;
+
     @Min(value = 0, message = "El stock mínimo no puede ser negativo")
     private Integer stockMinimo = 5;
 

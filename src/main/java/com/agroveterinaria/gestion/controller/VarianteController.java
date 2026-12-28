@@ -40,6 +40,7 @@ public class VarianteController {
                     map.put("unidad", v.getUnidadMedida());
                     map.put("costo", costos.get(v.getId()));
                     map.put("precioVenta", v.getPrecioVentaPublico());
+                    map.put("margen", v.getMargen());
                     map.put("tieneVencimiento", padre != null && padre.isTieneVencimiento());
 
                     String nombreProd = (padre != null) ? padre.getNombre() : "Sin Nombre";

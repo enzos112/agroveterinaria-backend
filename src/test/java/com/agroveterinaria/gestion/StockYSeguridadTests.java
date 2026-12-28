@@ -155,6 +155,16 @@ class StockYSeguridadTests {
     }
 
     @Test
+    void elTicketDiceSacoAunqueSeaLaUnidadDelProducto() throws Exception {
+        long saco = producto("SACO", false);
+        comprar(saco, "2", null).andExpect(status().isOk());
+        pedir(HttpMethod.POST, "/api/ventas", vendedor, """
+                {"montoTotal":10,"descuentoGlobal":0,"detalles":[%s],"pagos":[{"monto":10,"metodoPago":"EFECTIVO"}]}
+                """.formatted(item(saco, "1"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.productos[0].unidad").value("UNIDAD")).andExpect(jsonPath("$.productos[0].descripcion").value(containsString("(SACO)")));
+    }
+
+    @Test
     void loVencidoSeVendeAparteYPuedeBajarDelCosto() throws Exception {
         long vacuna = producto("UNIDAD", true); // cuesta 5
         String hoy = LocalDate.now().toString();
@@ -259,14 +269,15 @@ class StockYSeguridadTests {
         long kilo = producto("KILOGRAMO", false);
         Producto modelo = variantes.findById(kilo).orElseThrow().getProducto();
         String datos = """
-                {"nombre":"%s","tieneVencimiento":false,"categoriaId":%d,"marcaId":%d,"unidadMedidaId":%d,"precioCompra":2.40,"precioVenta":%s,
-                 "envase":{"nombre":"saco","contenido":%s,"precioVenta":%s}}""";
+                {"nombre":"%s","tieneVencimiento":false,"categoriaId":%d,"marcaId":%d,"unidadMedidaId":%d,"precioCompra":2.40,"precioVenta":%s,"margen":30,
+                 "envase":{"nombre":"saco","margen":4.5,"contenido":%s,"precioVenta":%s}}""";
         Object[] ids = {unico(), modelo.getCategoria().getId(), modelo.getMarca().getId(), modelo.getUnidadMedida().getId()};
         pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "2.39", "50", "125")).andExpect(status().isBadRequest());
         pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "3.20", "50", "119")).andExpect(status().isBadRequest());
         pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "3.20", "1", "125")).andExpect(status().isBadRequest());
         pedir(HttpMethod.POST, "/api/productos", admin, datos.formatted(ids[0], ids[1], ids[2], ids[3], "3.20", "50", "125")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.presentaciones", hasSize(2)))
+                .andExpect(jsonPath("$.presentaciones[0].margen").value(30)).andExpect(jsonPath("$.presentaciones[1].margen").value(4.5))
                 .andExpect(jsonPath("$.presentaciones[1].nombre").value("SACO")).andExpect(jsonPath("$.presentaciones[1].sePuedeAbrir").value(true))
                 .andExpect(jsonPath("$.presentaciones[1].factorConversion").value(50)).andExpect(jsonPath("$.presentaciones[1].precioMinimo").value(120.0));
         assertTrue(productos.findAll().stream().filter(p -> p.getNombre().equals(ids[0])).count() == 1);

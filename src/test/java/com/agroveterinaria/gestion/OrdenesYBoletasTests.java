@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -47,6 +48,7 @@ class OrdenesYBoletasTests {
     @Autowired VarianteProductoRepository variantes;
     @Autowired CompraRepository compras;
     @Autowired OrdenCompraRepository ordenes;
+    @Autowired ArqueoCajaRepository cajas;
 
     String admin;
     long proveedor, cerdos, shampoo, urea;
@@ -174,6 +176,54 @@ class OrdenesYBoletasTests {
     }
 
     @Test
+    void elPagoDeLaOrdenPasaALaCompraYSaleUnaSolaVezDeLaCaja() throws Exception {
+        boolean mia = cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).isEmpty();
+        if (mia) leer(pedir(HttpMethod.POST, "/api/arqueos/abrir", "{\"saldoInicialEfectivo\":2000}"));
+        try {
+            BigDecimal antes = efectivo();
+            long orden = crear(linea(cerdos, "10"));
+            String ruta = "/api/ordenes/" + orden, caja = "{\"monto\":%s,\"metodoPago\":\"EFECTIVO_CAJA\"}";
+            pedir(HttpMethod.POST, ruta + "/pago", caja.formatted("9")).andExpect(status().isBadRequest()); // aún es cotización
+            leer(pedir(HttpMethod.POST, ruta + "/confirmar", "{\"detalles\":[" + precio(cerdos, "10", "9") + "]}"));
+            pedir(HttpMethod.POST, ruta + "/pago", caja.formatted("90.1")).andExpect(status().isBadRequest()).andExpect(content().string(containsString("90.00")));
+            pedir(HttpMethod.POST, ruta + "/pago", "{\"monto\":1,\"metodoPago\":\"BANCO\",\"fecha\":\"" + LocalDate.now().plusDays(1) + "\"}").andExpect(status().isBadRequest());
+            pedir(HttpMethod.POST, ruta + "/pago", caja.formatted("90")).andExpect(status().isOk()).andExpect(jsonPath("$.pago.monto").value(90));
+            pedir(HttpMethod.POST, ruta + "/pago", caja.formatted("1")).andExpect(status().isBadRequest());
+            pedir(HttpMethod.POST, ruta + "/anular", null).andExpect(status().isBadRequest()).andExpect(content().string(containsString("pago")));
+            cuadra(antes, "90");
+            pedir(HttpMethod.POST, ruta + "/pago/anular", null).andExpect(status().isOk()).andExpect(jsonPath("$.pago").value(nullValue()));
+            cuadra(antes, "0");
+            leer(pedir(HttpMethod.POST, ruta + "/pago", caja.formatted("90")));
+
+            // Llegan 8 de 10: ya se pagó de más y queda a favor
+            long compra = numero(leer(comprar(orden, proveedor, detalle(cerdos, "8", "9"))), "$.id");
+            cuadra(antes, "90");
+            Compra llegada = compras.findById(compra).orElseThrow();
+            assertEquals(Compra.EstadoPagoCompra.PAGADO, llegada.getEstadoPago());
+            assertEquals(0, llegada.deuda().compareTo(new BigDecimal("-18")));
+            String pagos = leer(pedir(HttpMethod.GET, "/api/compras/" + compra + "/pagos", null).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].monto").value(90)));
+            pedir(HttpMethod.POST, "/api/compras/" + compra + "/pagos/" + numero(pagos, "$[0].id") + "/anular", null).andExpect(status().isOk()).andExpect(jsonPath("$.estadoPago").value("DEUDA"));
+            cuadra(antes, "0");
+        } finally {
+            if (mia) cajas.delete(cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).orElseThrow()); // las demás pruebas abren la suya
+        }
+    }
+
+    @Test
+    void unSoloPagoCubreLasDeudasDelProveedorDesdeLaMasAntigua() throws Exception {
+        long nueva = numero(leer(comprar(null, proveedor, detalle(cerdos, "1", "50"))), "$.id");
+        long vieja = numero(leer(comprar(null, proveedor, detalle(cerdos, "1", "30"), LocalDate.now().minusDays(9))), "$.id");
+        long ajena = numero(leer(comprar(null, nuevoProveedor(), detalle(cerdos, "1", "30"))), "$.id");
+        String ruta = "/api/compras/deudas/" + proveedor + "/pagos", pago = "{\"monto\":%s,\"metodoPago\":\"BANCO\"}";
+        pedir(HttpMethod.POST, ruta, pago.formatted("80.1")).andExpect(status().isBadRequest()).andExpect(content().string(containsString("80.00")));
+        assertEquals(List.of("30", "50"), deudas(vieja, nueva)); // no se pagó a medias
+        leer(pedir(HttpMethod.POST, ruta, pago.formatted("40")));
+        assertEquals(List.of("0", "40"), deudas(vieja, nueva));
+        leer(pedir(HttpMethod.POST, ruta, pago.formatted("40")));
+        assertEquals(List.of("0", "0", "30"), deudas(vieja, nueva, ajena));
+    }
+
+    @Test
     void unProveedorPuedeNoTenerRucNiCelular() throws Exception {
         for (int i = 0; i < 2; i++) {
             pedir(HttpMethod.POST, "/api/proveedores", "{\"nombreEmpresa\":\"SIN DATOS\",\"ruc\":null,\"telefono\":null}").andExpect(status().isOk()).andExpect(jsonPath("$.ruc").value(nullValue()));
@@ -190,6 +240,18 @@ class OrdenesYBoletasTests {
     }
 
     // ---------- ayudas ----------
+
+    List<String> deudas(long... ids) {
+        return Arrays.stream(ids).mapToObj(id -> compras.findById(id).orElseThrow().deuda().stripTrailingZeros().toPlainString()).toList();
+    }
+
+    BigDecimal efectivo() {
+        return cajas.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA).orElseThrow().getSaldoEsperadoEfectivo();
+    }
+
+    void cuadra(BigDecimal antes, String salio) {
+        assertEquals(0, antes.subtract(efectivo()).compareTo(new BigDecimal(salio)));
+    }
 
     byte[] boletaGuardada;
 

@@ -63,7 +63,7 @@ public class ReporteServiceImpl implements ReporteService {
         boolean porMes = ChronoUnit.DAYS.between(desde, hasta) >= MAX_DIAS;
 
         return new Reporte(desde, hasta, resumen(lineas, gastos, compraRepository.sumarFletes(desde, hasta), ventaRepository.sumarDescuentos(inicio, fin)), porMes,
-                periodos(lineas, desde, hasta, porMes), productos(lineas), porCategoria(gastos), gastos, menosVendidos(lineas));
+                periodos(lineas, desde, hasta, porMes), productos(lineas), porCategoria(lineas), gastos, menosVendidos(lineas));
     }
 
     /** Parte del inventario y no de las ventas: lo que no se vendió nada es lo que más interesa. Va por producto, porque un saco abierto se vende por kilos. */
@@ -129,10 +129,11 @@ public class ReporteServiceImpl implements ReporteService {
         }).sorted(Comparator.comparing(ProductoVendido::ventas).reversed().thenComparing(ProductoVendido::nombre)).toList();
     }
 
-    private static List<GastoCategoria> porCategoria(List<GastoHecho> gastos) {
-        return gastos.stream().collect(Collectors.groupingBy(GastoHecho::categoria)).entrySet().stream()
-                .map(e -> new GastoCategoria(e.getKey(), e.getValue().size(), sumar(e.getValue(), GastoHecho::monto)))
-                .sorted(Comparator.comparing(GastoCategoria::monto).reversed()).toList();
+    private static List<VentaCategoria> porCategoria(List<LineaVendida> lineas) {
+        return lineas.stream().collect(Collectors.groupingBy(l -> l.servicio() != null ? "SERVICIOS" : l.categoria())).entrySet().stream().map(e -> {
+            BigDecimal ventas = sumar(e.getValue(), LineaVendida::subtotal);
+            return new VentaCategoria(e.getKey(), ventas, ventas.subtract(sumar(e.getValue(), LineaVendida::costo)));
+        }).sorted(Comparator.comparing(VentaCategoria::ventas).reversed()).toList();
     }
 
     static long contarVentas(List<LineaVendida> lineas) {

@@ -322,11 +322,12 @@ public class VentaServiceImpl implements VentaService {
                 : detalle.getServicio().getNombre();
     }
 
-    /** «SACO» sí se queda: junto a la cantidad solo diría «und». */
+    /** «SACO» sí se queda, aunque sea la unidad del producto: junto a la cantidad solo diría «und». */
     private static String descripcion(DetalleVenta detalle) {
         VarianteProducto variante = detalle.getVariante();
         if (variante == null || variante.getProducto().getUnidadMedida() == null
-                || !variante.getProducto().getUnidadMedida().getNombre().equalsIgnoreCase(variante.getNombreVariante())) return nombre(detalle);
+                || !variante.getProducto().getUnidadMedida().getNombre().equalsIgnoreCase(variante.getNombreVariante())
+                || variante.getUnidadMedida() == VarianteProducto.UnidadMedida.UNIDAD && !variante.getNombreVariante().equalsIgnoreCase("UNIDAD")) return nombre(detalle);
         return variante.getProducto().getNombre() + (detalle.isVencido() ? " vencido" : "");
     }
 

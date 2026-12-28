@@ -104,6 +104,11 @@ public class CompraController {
         return ResponseEntity.ok(compraService.obtenerDeudasPorProveedor());
     }
 
+    @PostMapping("/deudas/{proveedorId}/pagos")
+    public void pagarDeudas(@PathVariable Long proveedorId, @Valid @RequestBody PagoCompraRequest dto) {
+        compraService.pagarDeudas(proveedorId, dto);
+    }
+
     @GetMapping("/deudas/{proveedorId}")
     public List<CompraPorPagarDTO> porPagarA(@PathVariable Long proveedorId) {
         return compraService.porPagarA(proveedorId);

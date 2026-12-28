@@ -2,6 +2,7 @@ package com.agroveterinaria.gestion.controller;
 
 import com.agroveterinaria.gestion.dto.request.ConfirmarOrdenRequest;
 import com.agroveterinaria.gestion.dto.request.OrdenCompraRequest;
+import com.agroveterinaria.gestion.dto.request.PagoOrdenRequest;
 import com.agroveterinaria.gestion.dto.response.OrdenCompraDTO;
 import com.agroveterinaria.gestion.model.OrdenCompra;
 import com.agroveterinaria.gestion.reporte.OrdenPdf;
@@ -52,6 +53,16 @@ public class OrdenCompraController {
     @PostMapping("/{id}/anular")
     public OrdenCompraDTO anular(@PathVariable Long id) {
         return ordenService.anular(id);
+    }
+
+    @PostMapping("/{id}/pago")
+    public OrdenCompraDTO pagar(@PathVariable Long id, @Valid @RequestBody PagoOrdenRequest dto) {
+        return ordenService.pagar(id, dto);
+    }
+
+    @PostMapping("/{id}/pago/anular")
+    public OrdenCompraDTO anularPago(@PathVariable Long id) {
+        return ordenService.anularPago(id);
     }
 
     @GetMapping("/{id}/pdf")

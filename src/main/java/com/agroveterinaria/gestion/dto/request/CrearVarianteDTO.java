@@ -21,6 +21,11 @@ public class CrearVarianteDTO {
     @Digits(integer = 8, fraction = 2, message = "Usa 2 decimales como máximo")
     private BigDecimal precioVentaMayorista;
 
+    /** Cuánto se quiere ganar sobre el costo, en %. */
+    @PositiveOrZero(message = "La ganancia no puede ser negativa")
+    @Digits(integer = 4, fraction = 2, message = "Escribe una ganancia de hasta 9999%")
+    private BigDecimal margen;
+
     private boolean sePuedeAbrir;
 
     @NotNull(message = "Falta cuánto trae")

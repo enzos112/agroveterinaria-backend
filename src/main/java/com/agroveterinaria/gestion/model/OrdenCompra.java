@@ -5,7 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.BatchSize;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,6 +38,16 @@ public class OrdenCompra {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Estado estado = Estado.PENDIENTE;
+
+    /** Lo que se le pagó por adelantado, antes de que llegue el pedido; null si nada. Al llegar pasa a ser un pago de la compra. */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal montoPagado;
+
+    private LocalDateTime fechaPago;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private PagoProveedor.MetodoPagoProveedor metodoPago;
 
     @Column(length = 300)
     private String nota;

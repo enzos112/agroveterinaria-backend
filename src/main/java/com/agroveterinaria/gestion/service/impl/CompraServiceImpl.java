@@ -48,24 +48,29 @@ public class CompraServiceImpl implements CompraService {
         Proveedor proveedor = proveedorRepository.findById(dto.getProveedorId())
                 .orElseThrow(() -> new RuntimeException("Proveedor no encontrado"));
 
+        OrdenCompra orden = dto.getOrdenId() == null ? null : recibir(dto.getOrdenId(), proveedor);
+        BigDecimal adelanto = orden == null || orden.getMontoPagado() == null ? BigDecimal.ZERO : orden.getMontoPagado();
+
         // Se suma sin redondear y se redondea una vez, como en la pantalla
         BigDecimal total = Monto.redondear(dto.getDetalles().stream().map(d -> d.getCantidad().multiply(d.getCostoUnitario()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
         BigDecimal pagado = dto.getMontoPagado() != null ? Monto.redondear(dto.getMontoPagado()) : BigDecimal.ZERO;
-        if (pagado.compareTo(total) > 0) {
+        // Si llegó menos de lo que se pagó con la orden, la compra se registra igual y el resto queda a favor
+        if (pagado.signum() > 0 && pagado.add(adelanto).compareTo(total) > 0) {
             throw new IllegalArgumentException("El pago de S/ " + pagado + " pasa del total de la mercadería, que es S/ " + total + ". El flete va aparte.");
         }
 
         Compra compra = new Compra();
         compra.setProveedor(proveedor);
-        if (dto.getOrdenId() != null) compra.setOrden(recibir(dto.getOrdenId(), proveedor));
+        compra.setOrden(orden);
         compra.setNumeroDocumento(dto.getNumeroDocumento());
         compra.setFechaCompra(dto.getFechaCompra());
         compra.setCostoFlete(dto.getCostoFlete() != null ? dto.getCostoFlete() : BigDecimal.ZERO);
-        compra.setMontoPagado(pagado);
 
         if (pagado.signum() > 0) {
             compra.setMetodoPago(dto.getMetodoPago() != null ? dto.getMetodoPago() : Compra.MetodoPago.TRANSFERENCIA);
+        } else if (adelanto.signum() > 0) {
+            compra.setMetodoPago(orden.getMetodoPago() == PagoProveedor.MetodoPagoProveedor.EFECTIVO_CAJA ? Compra.MetodoPago.EFECTIVO : Compra.MetodoPago.TRANSFERENCIA);
         } else {
             compra.setMetodoPago(Compra.MetodoPago.CREDITO);
         }
@@ -79,13 +84,12 @@ public class CompraServiceImpl implements CompraService {
         }
 
         compra.setCostoTotalProductos(total);
-        if (pagado.compareTo(total) == 0) {
-            compra.setEstadoPago(Compra.EstadoPagoCompra.PAGADO);
-        } else {
-            compra.setEstadoPago(pagado.signum() > 0 ? Compra.EstadoPagoCompra.PARCIAL : Compra.EstadoPagoCompra.DEUDA);
-        }
+        compra.setMontoPagado(pagado.add(adelanto));
+        compra.setEstadoPago(estado(compra));
 
         compra = compraRepository.save(compra);
+        // Ya salió de la caja cuando se pagó la orden: aquí solo pasa a la compra
+        if (adelanto.signum() > 0) anotarPago(compra, adelanto, compra.getOrden().getMetodoPago(), compra.getOrden().getFechaPago());
 
         for (DetalleCompraRequest detalleDto : dto.getDetalles()) {
             VarianteProducto variante = varianteRepository.findById(detalleDto.getVarianteId())
@@ -201,16 +205,40 @@ public class CompraServiceImpl implements CompraService {
             cajaAbierta().pagarProveedor(dto.getMonto());
         }
 
+        anotarPago(compra, dto.getMonto(), dto.getMetodoPago(), LocalDateTime.now());
+        compra.setMontoPagado(compra.getCostoTotalProductos().subtract(deuda).add(dto.getMonto()));
+        compra.setEstadoPago(estado(compra));
+        return compra;
+    }
+
+    @Override
+    @Transactional
+    public void pagarDeudas(Long proveedorId, PagoCompraRequest dto) {
+        BigDecimal queda = dto.getMonto();
+        for (Compra compra : compraRepository.conDeuda()) {
+            if (queda.signum() == 0) break;
+            if (!compra.getProveedor().getId().equals(proveedorId)) continue;
+            PagoCompraRequest parte = new PagoCompraRequest();
+            parte.setMonto(queda.min(compra.deuda()));
+            parte.setMetodoPago(dto.getMetodoPago());
+            pagar(compra.getId(), parte);
+            queda = queda.subtract(parte.getMonto());
+        }
+        if (queda.signum() > 0) throw new IllegalArgumentException("El pago supera la deuda, que es de S/ " + dto.getMonto().subtract(queda) + ".");
+    }
+
+    private void anotarPago(Compra compra, BigDecimal monto, PagoProveedor.MetodoPagoProveedor metodo, LocalDateTime fecha) {
         PagoProveedor pago = new PagoProveedor();
         pago.setCompra(compra);
-        pago.setMonto(dto.getMonto());
-        pago.setMetodoPago(dto.getMetodoPago());
-        pago.setFechaPago(LocalDateTime.now());
+        pago.setMonto(monto);
+        pago.setMetodoPago(metodo);
+        pago.setFechaPago(fecha);
         pagoProveedorRepository.save(pago);
+    }
 
-        compra.setMontoPagado(compra.getCostoTotalProductos().subtract(deuda).add(dto.getMonto()));
-        compra.setEstadoPago(compra.deuda().signum() == 0 ? Compra.EstadoPagoCompra.PAGADO : Compra.EstadoPagoCompra.PARCIAL);
-        return compra;
+    private static Compra.EstadoPagoCompra estado(Compra compra) {
+        return compra.deuda().signum() <= 0 ? Compra.EstadoPagoCompra.PAGADO
+                : compra.getMontoPagado().signum() > 0 ? Compra.EstadoPagoCompra.PARCIAL : Compra.EstadoPagoCompra.DEUDA;
     }
 
     @Override
@@ -221,17 +249,14 @@ public class CompraServiceImpl implements CompraService {
                 .orElseThrow(() -> new IllegalArgumentException("Ese pago no es de esta compra."));
         if (pago.getFechaAnulacion() != null) throw new IllegalArgumentException("Ese pago ya estaba anulado.");
 
-        // El efectivo de una caja ya cerrada se contó al cerrarla: sumarlo a la de hoy la descuadraría
         if (pago.getMetodoPago() == PagoProveedor.MetodoPagoProveedor.EFECTIVO_CAJA) {
-            arqueoCajaRepository.findByEstado(ArqueoCaja.EstadoCaja.ABIERTA)
-                    .filter(caja -> !pago.getFechaPago().isBefore(caja.getFechaApertura()))
-                    .ifPresent(caja -> caja.anularPagoProveedor(pago.getMonto()));
+            arqueoCajaRepository.devolverPagoProveedor(pago.getFechaPago(), pago.getMonto());
         }
 
         pago.setFechaAnulacion(LocalDateTime.now());
         Compra compra = pago.getCompra();
         compra.setMontoPagado(compra.getMontoPagado().subtract(pago.getMonto()));
-        compra.setEstadoPago(compra.getMontoPagado().signum() > 0 ? Compra.EstadoPagoCompra.PARCIAL : Compra.EstadoPagoCompra.DEUDA);
+        compra.setEstadoPago(estado(compra));
         return compra;
     }
 

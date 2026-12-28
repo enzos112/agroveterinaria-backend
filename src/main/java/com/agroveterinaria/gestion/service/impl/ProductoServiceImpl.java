@@ -76,7 +76,7 @@ public class ProductoServiceImpl implements ProductoService {
 
         Producto guardado = productoRepository.save(producto);
 
-        crearVariantePorDefecto(guardado);
+        crearVariantePorDefecto(guardado, dto.getMargen());
         if (dto.getEnvase() != null) {
             VarianteProducto envase = new VarianteProducto();
             envase.setProducto(guardado);
@@ -84,6 +84,7 @@ public class ProductoServiceImpl implements ProductoService {
             envase.setUnidadMedida(VarianteProducto.UnidadMedida.UNIDAD);
             envase.setFactorConversion(dto.getEnvase().getContenido());
             envase.setPrecioVentaPublico(dto.getEnvase().getPrecioVenta());
+            envase.setMargen(dto.getEnvase().getMargen());
             envase.setSePuedeAbrir(true);
             guardarSinPerder(envase);
         }
@@ -131,6 +132,7 @@ public class ProductoServiceImpl implements ProductoService {
         }
         suelta(producto).ifPresent(v -> {
             v.setPrecioVentaPublico(dto.getPrecioVenta());
+            v.setMargen(dto.getMargen());
             guardarSinPerder(v);
         });
 
@@ -206,7 +208,7 @@ public class ProductoServiceImpl implements ProductoService {
         producto.setPrecioCompra(producto.getPrecioCompra().divide(dto.getContenido(), 2, RoundingMode.HALF_UP).max(new BigDecimal("0.01")));
         producto.setPrecioVenta(dto.getPrecioVenta());
         producto.setStockMinimo(dto.getContenido().multiply(BigDecimal.valueOf(producto.getStockMinimo())).intValue());
-        crearVariantePorDefecto(producto);
+        crearVariantePorDefecto(producto, dto.getMargen());
         guardarSinPerder(envase);
         inventarioService.actualizarTotal(producto);
         historialPrecios.anotar(List.of(producto.getId()), CambioPrecio.Motivo.EDICION);
@@ -216,6 +218,7 @@ public class ProductoServiceImpl implements ProductoService {
     private static void copiar(CrearVarianteDTO dto, VarianteProducto variante) {
         variante.setNombreVariante(dto.getNombreVariante().trim());
         variante.setPrecioVentaPublico(dto.getPrecioVentaPublico());
+        variante.setMargen(dto.getMargen());
         variante.setPrecioVentaMayorista(dto.getPrecioVentaMayorista());
         variante.setStockMinimoAlerta(dto.getStockMinimoAlerta());
     }
@@ -295,13 +298,14 @@ public class ProductoServiceImpl implements ProductoService {
         productoRepository.deleteById(id);
     }
 
-    private void crearVariantePorDefecto(Producto producto) {
+    private void crearVariantePorDefecto(Producto producto, BigDecimal margen) {
         VarianteProducto variante = new VarianteProducto();
         variante.setProducto(producto);
 
         variante.setNombreVariante(producto.getUnidadMedida().getNombre());
         variante.setUnidadMedida(medidaDe(producto.getUnidadMedida()));
         variante.setPrecioVentaPublico(producto.getPrecioVenta());
+        variante.setMargen(margen);
         variante.setFactorConversion(BigDecimal.ONE);
 
         variante.setStockMinimoAlerta(BigDecimal.valueOf(5));
@@ -393,6 +397,7 @@ public class ProductoServiceImpl implements ProductoService {
         dto.setPrecioMayorista(v.getPrecioVentaMayorista());
         dto.setPrecioVenta(v.getPrecioVentaPublico());
         dto.setPrecioMinimo(minimo);
+        dto.setMargen(v.getMargen());
         dto.setUnidad(v.getUnidadMedida());
         dto.setSePuedeAbrir(v.isSePuedeAbrir());
 

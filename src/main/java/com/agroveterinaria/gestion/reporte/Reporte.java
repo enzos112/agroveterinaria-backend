@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Lo que muestran por igual la pantalla, el PDF y el Excel. Los márgenes van de 0 a 1. */
 public record Reporte(LocalDate desde, LocalDate hasta, Resumen resumen, boolean porMes, List<Periodo> periodos,
-                      List<ProductoVendido> productos, List<GastoCategoria> gastosPorCategoria, List<GastoHecho> gastos,
+                      List<ProductoVendido> productos, List<VentaCategoria> ventasPorCategoria, List<GastoHecho> gastos,
                       List<PocoVendido> menosVendidos) {
 
     /** descuentos: lo que se dejó de cobrar; ya está restado de ventas. */
@@ -26,7 +26,7 @@ public record Reporte(LocalDate desde, LocalDate hasta, Resumen resumen, boolean
     /** Un producto que queda en la tienda, del que menos se vendió al que más. valor: lo que costó lo que queda. ultimaVenta null: nunca se vendió. */
     public record PocoVendido(String nombre, BigDecimal ventas, BigDecimal stock, String unidad, BigDecimal valor, LocalDateTime ultimaVenta) {}
 
-    public record GastoCategoria(CategoriaGasto categoria, long cantidad, BigDecimal monto) {}
+    public record VentaCategoria(String categoria, BigDecimal ventas, BigDecimal ganancia) {}
 
     public record GastoHecho(LocalDateTime fecha, String descripcion, CategoriaGasto categoria, BigDecimal monto) {}
 }

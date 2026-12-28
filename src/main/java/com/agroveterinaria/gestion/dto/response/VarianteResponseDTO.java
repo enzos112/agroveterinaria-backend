@@ -15,6 +15,7 @@ public class VarianteResponseDTO {
     private BigDecimal precioVenta;
     private BigDecimal precioMayorista;
     private BigDecimal precioMinimo;
+    private BigDecimal margen; // ganancia que se busca sobre el costo, en %
     private BigDecimal stockMinimoAlerta;
     private BigDecimal stockActual; // no cuenta lo vencido, que se vende aparte
     private BigDecimal stockVencido;

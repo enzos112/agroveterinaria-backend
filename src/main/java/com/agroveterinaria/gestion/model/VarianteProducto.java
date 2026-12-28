@@ -33,6 +33,10 @@ public class VarianteProducto {
     @Column(precision = 10, scale = 2)
     private BigDecimal precioVentaMayorista;
 
+    /** Cuánto se quiere ganar sobre el costo, en %. Null: el precio se pone a mano. */
+    @Column(precision = 6, scale = 2)
+    private BigDecimal margen;
+
     private boolean sePuedeAbrir = false;
 
     @Positive

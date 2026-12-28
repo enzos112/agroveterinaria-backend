@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.agroveterinaria.gestion.reporte.ReporteTablas.ANULADA;
 import static com.agroveterinaria.gestion.reporte.ReporteTablas.Formato.*;
@@ -45,6 +46,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
     private final AjusteStockRepository ajusteRepository;
     private final CompraRepository compraRepository;
     private final PagoProveedorRepository pagoProveedorRepository;
+    private final OrdenCompraRepository ordenRepository;
     private final ArqueoCajaRepository arqueoCajaRepository;
     private final GastoRepository gastoRepository;
     private final ClienteRepository clienteRepository;
@@ -80,9 +82,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
         Map<Long, BigDecimal> costos = inventarioService.preciosMinimos(catalogo);
         Map<Long, BigDecimal> vendible = lotes.stream().filter(l -> !l.vencido(hoy))
                 .collect(Collectors.groupingBy(l -> l.getVariante().getId(), Collectors.reducing(ZERO, LoteProducto::getStockActual, BigDecimal::add)));
-        // Suma lo ya redondeado de cada lote, para que coincida con la tabla de lotes
-        Map<Long, BigDecimal> vendibleAlCosto = lotes.stream().filter(l -> !l.vencido(hoy)).collect(Collectors.groupingBy(l -> l.getVariante().getId(),
-                Collectors.reducing(ZERO, l -> valor(l.getStockActual(), costos.get(l.getVariante().getId())), BigDecimal::add)));
+        Map<Long, BigDecimal> vendibleAlCosto = alCosto(lotes, costos, hoy);
         // El catálogo ya viene ordenado por producto
         Map<Long, List<VarianteProducto>> porProducto = catalogo.stream()
                 .collect(Collectors.groupingBy(v -> v.getProducto().getId(), LinkedHashMap::new, Collectors.toList()));
@@ -95,8 +95,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
             BigDecimal minimoProducto = BigDecimal.valueOf(p.getStockMinimo() == null ? 5 : p.getStockMinimo()), enUnidadBase = ZERO;
             for (VarianteProducto v : presentaciones) {
                 BigDecimal hay = vendible.getOrDefault(v.getId(), ZERO), costo = costos.get(v.getId()), precio = v.getPrecioVentaPublico();
-                // El formulario del producto no toca el mínimo de su única presentación: vale el que se escribió ahí
-                BigDecimal minimo = presentaciones.size() == 1 && factor(v).compareTo(BigDecimal.ONE) == 0 ? minimoProducto : v.getStockMinimoAlerta();
+                BigDecimal minimo = minimo(v, presentaciones);
                 BigDecimal alCosto = vendibleAlCosto.getOrDefault(v.getId(), ZERO), aLaVenta = valor(hay, precio);
                 valorCosto = valorCosto.add(alCosto);
                 valorVenta = valorVenta.add(aLaVenta);
@@ -104,7 +103,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                 enUnidadBase = enUnidadBase.add(hay.multiply(factor(v)));
                 stock.add(fila(p.getCodigoBarras(), p.getNombre(), v.getNombreVariante(), p.getCategoria().getNombre(),
                         p.getMarca() == null ? null : p.getMarca().getNombre(), p.getProveedor() == null ? null : p.getProveedor().getNombreEmpresa(),
-                        unidad(v.getUnidadMedida()), hay, minimo, hay.signum() <= 0 ? "Agotado" : hay.compareTo(minimo) <= 0 ? "Bajo" : "Bien",
+                        unidad(v.getUnidadMedida()), hay, minimo, estado(hay, minimo),
                         costo, precio, margen(precio.subtract(costo), precio), alCosto, aLaVenta));
             }
             if (enUnidadBase.compareTo(minimoProducto) > 0) continue;
@@ -156,14 +155,33 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                 + "«Falta» es lo necesario para llegar al mínimo. El costo es el actual, no el que tenía cada lote cuando entró.");
     }
 
+    /** Suma lo ya redondeado de cada lote, para que coincida con la tabla de lotes. */
+    private static Map<Long, BigDecimal> alCosto(List<LoteProducto> lotes, Map<Long, BigDecimal> costos, LocalDate hoy) {
+        return lotes.stream().filter(l -> !l.vencido(hoy)).collect(Collectors.groupingBy(l -> l.getVariante().getId(),
+                Collectors.reducing(ZERO, l -> valor(l.getStockActual(), costos.get(l.getVariante().getId())), BigDecimal::add)));
+    }
+
+    /** El formulario del producto no toca el mínimo de su única presentación: vale el que se escribió ahí. */
+    private static BigDecimal minimo(VarianteProducto v, List<VarianteProducto> presentaciones) {
+        Integer delProducto = v.getProducto().getStockMinimo();
+        return presentaciones.size() == 1 && factor(v).compareTo(BigDecimal.ONE) == 0 ? BigDecimal.valueOf(delProducto == null ? 5 : delProducto) : v.getStockMinimoAlerta();
+    }
+
+    private static String estado(BigDecimal hay, BigDecimal minimo) {
+        return hay.signum() <= 0 ? "Agotado" : hay.compareTo(minimo) <= 0 ? "Bajo" : "Bien";
+    }
+
     // ---------- stock ----------
 
-    /** Una fila por producto, con la misma regla de la pantalla Inventario: suma sus presentaciones y compara con su mínimo. */
+    /** «Por pedir» va por producto: suma sus presentaciones y compara con su mínimo. «Todo el inventario» va por presentación, con lo que vale. */
     private ReporteTablas stock() {
         LocalDate hoy = LocalDate.now();
-        Map<Long, BigDecimal> vendible = loteRepository.todosConStock().stream().filter(l -> !l.vencido(hoy))
+        List<LoteProducto> lotes = loteRepository.todosConStock();
+        List<VarianteProducto> catalogo = varianteRepository.catalogo();
+        Map<Long, BigDecimal> costos = inventarioService.preciosMinimos(catalogo), valorCompra = alCosto(lotes, costos, hoy);
+        Map<Long, BigDecimal> vendible = lotes.stream().filter(l -> !l.vencido(hoy))
                 .collect(Collectors.groupingBy(l -> l.getVariante().getId(), Collectors.reducing(ZERO, LoteProducto::getStockActual, BigDecimal::add)));
-        Map<Producto, List<VarianteProducto>> porProducto = varianteRepository.catalogo().stream()
+        Map<Producto, List<VarianteProducto>> porProducto = catalogo.stream()
                 .collect(Collectors.groupingBy(VarianteProducto::getProducto, LinkedHashMap::new, Collectors.toList()));
 
         List<List<Object>> todos = new ArrayList<>(), agotados = new ArrayList<>(), bajos = new ArrayList<>();
@@ -171,11 +189,14 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
             BigDecimal minimo = BigDecimal.valueOf(p.getStockMinimo() == null ? 5 : p.getStockMinimo());
             BigDecimal hay = presentaciones.stream().map(v -> vendible.getOrDefault(v.getId(), ZERO).multiply(factor(v))).reduce(ZERO, BigDecimal::add);
             boolean agotado = hay.signum() <= 0, bajo = hay.compareTo(minimo) <= 0;
-            String estado = agotado ? "Agotado" : bajo ? "Bajo" : "Bien", marca = p.getMarca() == null ? null : p.getMarca().getNombre(),
+            String estado = estado(hay, minimo), marca = p.getMarca() == null ? null : p.getMarca().getNombre(),
                     unidad = p.getUnidadMedida() == null ? null : p.getUnidadMedida().getNombre(),
                     proveedor = p.getProveedor() == null ? null : p.getProveedor().getNombreEmpresa();
-            todos.add(fila(estado, p.getNombre(), marca, p.getCategoria().getNombre(), hay, unidad, minimo, presentaciones.stream()
-                    .map(v -> Estilo.cantidad(vendible.getOrDefault(v.getId(), ZERO)) + " " + v.getNombreVariante()).collect(Collectors.joining(", ")), proveedor));
+            for (VarianteProducto v : presentaciones) {
+                BigDecimal suyo = vendible.getOrDefault(v.getId(), ZERO), suMinimo = minimo(v, presentaciones), costo = costos.get(v.getId()), precio = v.getPrecioVentaPublico();
+                todos.add(fila(estado(suyo, suMinimo), p.getNombre(), v.getNombreVariante(), marca, p.getCategoria().getNombre(), suyo, suMinimo, costo, precio,
+                        valorCompra.getOrDefault(v.getId(), ZERO), valor(suyo, precio), proveedor));
+            }
             if (agotado || bajo) (agotado ? agotados : bajos).add(fila(estado, p.getNombre(), marca, hay, unidad, minimo, minimo.subtract(hay), proveedor,
                     p.getProveedor() == null ? null : p.getProveedor().getTelefono()));
         });
@@ -183,18 +204,20 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
         porPedir.addAll(bajos);
 
         return new ReporteTablas("stock", "Inventario completo", null, null, List.of(
-                new Tarjeta("Por pedir", porPedir.size(), ENTERO, "De " + contar(todos.size(), "producto", "productos")),
+                new Tarjeta("Por pedir", porPedir.size(), ENTERO, "De " + contar(porProducto.size(), "producto", "productos")),
                 new Tarjeta("Agotados", agotados.size(), ENTERO, "No queda nada"),
                 new Tarjeta("Bajos", bajos.size(), ENTERO, "En su mínimo o por debajo"),
-                new Tarjeta("Bien", todos.size() - porPedir.size(), ENTERO, "Por encima de su mínimo")
+                new Tarjeta("Valor a precio de compra", sumar(todos, f -> (BigDecimal) f.get(9)), SOLES, "Lo que te costó lo que hay"),
+                new Tarjeta("Valor a precio de venta", sumar(todos, f -> (BigDecimal) f.get(10)), SOLES, "Si vendes todo a precio normal")
         ), List.of(
                 Seccion.de("Por pedir", "Primero lo agotado y después lo bajo.", "No hay nada por pedir.",
                         List.of(col("Estado", ESTADO), col("Producto", TEXTO), col("Marca", TEXTO), col("Stock", CANTIDAD), col("Unidad", TEXTO), col("Mínimo", CANTIDAD),
                                 col("Falta", CANTIDAD), col("Proveedor", TEXTO), col("Teléfono", TEXTO)), porPedir),
-                Seccion.de("Todo el inventario", "Todos los productos, en orden alfabético.", "No hay productos registrados.",
-                        List.of(col("Estado", ESTADO), col("Producto", TEXTO), col("Marca", TEXTO), col("Categoría", TEXTO), col("Stock", CANTIDAD), col("Unidad", TEXTO),
-                                col("Mínimo", CANTIDAD), col("Cómo lo tienes", TEXTO), col("Proveedor", TEXTO)), todos)
-        ), "El stock suma todas las presentaciones del producto, también los sacos cerrados, y no cuenta lo vencido. «Falta» es lo necesario para llegar al mínimo que pusiste en el producto.");
+                Seccion.de("Todo el inventario", "Todos los productos con sus precios de hoy y lo que valen. El saco y lo suelto van aparte.", "No hay productos registrados.",
+                        List.of(col("Estado", ESTADO), col("Producto", TEXTO), col("Presentación", TEXTO), col("Marca", TEXTO), col("Categoría", TEXTO), col("Stock", CANTIDAD),
+                                col("Mínimo", CANTIDAD), col("Precio de compra", SOLES), col("Precio de venta", SOLES), col("Valor de compra", SOLES), col("Valor de venta", SOLES),
+                                col("Proveedor", TEXTO)), todos, "Valor de compra", "Valor de venta")
+        ), "«Por pedir» suma todas las presentaciones del producto, también los sacos cerrados. Lo vencido no cuenta. «Falta» es lo necesario para llegar al mínimo que pusiste en el producto.");
     }
 
     // ---------- ventas ----------
@@ -396,9 +419,13 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
         List<List<Object>> productos = detalleCompraRepository.deComprasEntre(desde, hasta).stream().map(d -> fila(d.getCompra().getFechaCompra(),
                 d.getCompra().getNumeroDocumento(), d.getCompra().getProveedor().getNombreEmpresa(), d.getVariante().getProducto().getNombre(),
                 d.getVariante().getNombreVariante(), d.getCantidadComprada(), d.getCantidadBonificacion(), d.getCostoUnitario(), d.getSubtotal())).toList();
-        List<List<Object>> pagos = pagoProveedorRepository.vigentesEntre(desde.atStartOfDay(), hasta.plusDays(1).atStartOfDay()).stream()
-                .map(p -> fila(p.getFechaPago(), p.getCompra().getProveedor().getNombreEmpresa(), p.getCompra().getNumeroDocumento(),
-                        p.getMetodoPago() == PagoProveedor.MetodoPagoProveedor.EFECTIVO_CAJA ? "Efectivo de la caja" : "Yape, banco u otro", p.getMonto())).toList();
+        LocalDateTime inicio = desde.atStartOfDay(), fin = hasta.plusDays(1).atStartOfDay();
+        List<List<Object>> pagos = Stream.concat(
+                pagoProveedorRepository.vigentesEntre(inicio, fin).stream().map(p -> fila(p.getFechaPago(), p.getCompra().getProveedor().getNombreEmpresa(),
+                        p.getCompra().getNumeroDocumento(), origen(p.getMetodoPago()), p.getMonto())),
+                ordenRepository.pagadasSinLlegar(inicio, fin).stream().map(o -> fila(o.getFechaPago(), o.getProveedor().getNombreEmpresa(),
+                        "Orden N.º " + o.getId() + ", por llegar", origen(o.getMetodoPago()), o.getMontoPagado()))
+        ).sorted(Comparator.comparing(f -> (LocalDateTime) f.getFirst())).toList();
         // Vienen de la más antigua a la más nueva
         List<List<Object>> deudas = compraRepository.conDeuda().stream().collect(Collectors.groupingBy(Compra::getProveedor)).entrySet().stream()
                 .map(e -> fila(e.getKey().getNombreEmpresa(), e.getKey().getRuc(), e.getKey().getTelefono(), e.getValue().size(),
@@ -420,7 +447,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                         List.of(col("Fecha", FECHA), col("Documento", TEXTO), col("Proveedor", TEXTO), col("Producto", TEXTO), col("Presentación", TEXTO),
                                 col("Cantidad", CANTIDAD), col("Bonificación", CANTIDAD), col("Costo c/u", SOLES), col("Subtotal", SOLES)),
                         productos, "Subtotal"),
-                Seccion.de("Pagos a proveedores", "Pagos hechos en estas fechas para bajar deudas, también de compras anteriores. Lo que se pagó al registrar la compra está en «Compras».",
+                Seccion.de("Pagos a proveedores", "Pagos hechos en estas fechas, también los adelantos de órdenes que aún no llegan. Lo que se pagó al registrar la compra está en «Compras».",
                         "No hubo pagos en estas fechas.",
                         List.of(col("Fecha y hora", FECHA_HORA), col("Proveedor", TEXTO), col("Documento", TEXTO), col("Origen", TEXTO), col("Monto", SOLES)),
                         pagos, "Monto"),
@@ -433,6 +460,10 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
 
     private static BigDecimal deuda(Compra c) {
         return c.deuda().max(ZERO);
+    }
+
+    private static String origen(PagoProveedor.MetodoPagoProveedor metodo) {
+        return metodo == PagoProveedor.MetodoPagoProveedor.EFECTIVO_CAJA ? "Efectivo de la caja" : "Yape, banco u otro";
     }
 
     private static String formaDePago(Compra.MetodoPago metodo) {

@@ -95,12 +95,12 @@ class ProductosYComprasTests {
                  "precioVenta":10.00,"precioCompra":3.33,"stock":66.000,"stockMinimo":5,"unidadMedidaId":%d,"unidadMedida":"KILOGRAMO",
                  "proveedorId":%d,"codigoBarras":"%s","presentaciones":[
                   {"id":%d,"nombre":"KILOGRAMO","nombreCompleto":"%s - %s (KILOGRAMO)","factorConversion":1.00,"precioVenta":10.00,
-                   "precioMayorista":null,"precioMinimo":3.33,"stockMinimoAlerta":5.00,"stockActual":6.00,"stockVencido":4.00,"unidad":"KG",
+                   "precioMayorista":null,"margen":null,"precioMinimo":3.33,"stockMinimoAlerta":5.00,"stockActual":6.00,"stockVencido":4.00,"unidad":"KG",
                    "sePuedeAbrir":false,"stockBajo":false,"fechaVencimientoMasProxima":"%s","lotes":[
                     {"id":%d,"fechaVencimiento":"%s","stock":4.00},{"id":%d,"fechaVencimiento":"%s","stock":3.00},
                     {"id":%d,"fechaVencimiento":"%s","stock":1.00},{"id":%d,"fechaVencimiento":null,"stock":2.00}]},
                   {"id":%d,"nombre":"SACO","nombreCompleto":"%s - %s (SACO)","factorConversion":30.00,"precioVenta":400.00,
-                   "precioMayorista":null,"precioMinimo":100.00,"stockMinimoAlerta":5.00,"stockActual":2.00,"stockVencido":0,"unidad":"UNIDAD",
+                   "precioMayorista":null,"margen":null,"precioMinimo":100.00,"stockMinimoAlerta":5.00,"stockActual":2.00,"stockVencido":0,"unidad":"UNIDAD",
                    "sePuedeAbrir":true,"stockBajo":true,"fechaVencimientoMasProxima":"%s","lotes":[
                     {"id":%d,"fechaVencimiento":"%s","stock":2.00}]}]}
                 """.formatted(a.id(), a.nombre(), a.datos().getCategoria().getNombre(), marca, a.datos().getUnidadMedida().getId(),

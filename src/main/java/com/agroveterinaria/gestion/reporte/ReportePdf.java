@@ -35,7 +35,7 @@ public class ReportePdf extends PdfBase {
         productos("Productos que más ganancia dejan", "Los " + TOP + " primeros, por ganancia: ventas menos costo.",
                 r.productos().stream().sorted(Comparator.comparing(ProductoVendido::ganancia).reversed()).toList());
         menosVendidos();
-        gastos();
+        categorias();
         nota(notas(r.resumen().costosAproximados()));
     }
 
@@ -155,16 +155,16 @@ public class ReportePdf extends PdfBase {
         cerrar(t, lista.isEmpty(), "No hay productos con stock.", 2);
     }
 
-    private void gastos() {
-        seccion("Gastos por categoría", "El detalle de cada gasto está en el Excel.", 90);
-        PdfPTable t = tabla(3, 1, 1.4f, 1.2f);
-        titulos(t, 1, "Categoría", "Gastos", "Monto", "Parte del total");
-        BigDecimal total = r.resumen().gastos();
-        for (int i = 0; i < r.gastosPorCategoria().size(); i++) {
-            GastoCategoria g = r.gastosPorCategoria().get(i);
-            fila(t, i, 1, categoria(g.categoria()), String.valueOf(g.cantidad()), soles(g.monto()),
-                    total.signum() == 0 ? "-" : porcentaje(g.monto().divide(total, 4, java.math.RoundingMode.HALF_UP)));
+    private void categorias() {
+        seccion("Ventas por categoría", "Qué tipo de producto te deja más.", 90);
+        PdfPTable t = tabla(3, 1.4f, 1.4f, 1.2f);
+        titulos(t, 1, "Categoría", "Vendido", "Ganancia", "Parte del total");
+        BigDecimal total = r.resumen().ventas();
+        for (int i = 0; i < r.ventasPorCategoria().size(); i++) {
+            VentaCategoria c = r.ventasPorCategoria().get(i);
+            fila(t, i, 1, c.categoria(), soles(c.ventas()), soles(c.ganancia()),
+                    total.signum() == 0 ? "-" : porcentaje(c.ventas().divide(total, 4, java.math.RoundingMode.HALF_UP)));
         }
-        cerrar(t, r.gastos().isEmpty(), "No hubo gastos en estas fechas.", 1, "Total", String.valueOf(r.gastos().size()), soles(total), "100.0%");
+        cerrar(t, r.ventasPorCategoria().isEmpty(), "No hubo ventas en estas fechas.", 1, "Total", soles(total), soles(r.resumen().gananciaBruta()), "100.0%");
     }
 }

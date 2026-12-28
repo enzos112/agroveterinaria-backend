@@ -64,10 +64,10 @@ public class ReporteExcel extends ExcelBase {
         poner(hoja, f++, 1, s.margen(), dato(Color.WHITE, HorizontalAlignment.RIGHT, PORCENTAJE));
         f++;
 
-        f = seccion(hoja, f, 4, "Gastos por categoría");
-        f = tabla(hoja, f, new String[]{"Categoría", "Gastos", "Monto"}, new String[]{TEXTO_LIBRE, ENTERO, SOLES},
-                r.gastosPorCategoria().stream().map(g -> new Object[]{categoria(g.categoria()), g.cantidad(), g.monto()}).toList(),
-                "No hubo gastos en estas fechas.", "Total", "=SUM(B{a}:B{z})", "=SUM(C{a}:C{z})");
+        f = seccion(hoja, f, 4, "Ventas por categoría");
+        f = tabla(hoja, f, new String[]{"Categoría", "Vendido", "Ganancia"}, new String[]{TEXTO_LIBRE, SOLES, SOLES},
+                r.ventasPorCategoria().stream().map(c -> new Object[]{c.categoria(), c.ventas(), c.ganancia()}).toList(),
+                "No hubo ventas en estas fechas.", "Total", "=SUM(B{a}:B{z})", "=SUM(C{a}:C{z})");
         f++;
 
         nota(hoja, f, 4, notas(r.resumen().costosAproximados()));

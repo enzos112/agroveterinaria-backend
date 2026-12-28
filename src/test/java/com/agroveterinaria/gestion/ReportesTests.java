@@ -149,7 +149,10 @@ class ReportesTests {
 
         // Para pedir: una fila por producto, sin contar lo vencido, y lo agotado primero
         JsonNode stock = ver("stock", null);
-        assertFila(stock, "Todo el inventario", nombre, "{\"Estado\":\"Bien\",\"Stock\":104,\"Cómo lo tienes\":\"4 %s, 2 %s\"}".formatted(kilo.getNombreVariante(), saco.getNombreVariante()));
+        assertEquals(List.of("20 32", "500.2 600"), filas(stock, "Todo el inventario", nombre).stream()
+                .map(f -> f.get(9).decimalValue().stripTrailingZeros().toPlainString() + " " + f.get(10).decimalValue().stripTrailingZeros().toPlainString()).toList());
+        assertCifra(tarjeta(r, "Valor al costo").toString(), total(stock, "Todo el inventario", "Valor de compra"));
+        assertCifra(tarjeta(r, "Valor a precio de venta").toString(), total(stock, "Todo el inventario", "Valor de venta"));
         assertTrue(filas(stock, "Por pedir", nombre).isEmpty());
         assertFila(stock, "Por pedir", poco.getProducto().getNombre(), "{\"Estado\":\"Bajo\",\"Stock\":7.5,\"Falta\":2.5}");
         assertFila(stock, "Por pedir", nada.getProducto().getNombre(), "{\"Estado\":\"Agotado\",\"Stock\":0}");
