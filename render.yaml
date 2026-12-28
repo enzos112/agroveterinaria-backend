@@ -1,0 +1,72 @@
+# Crea los tres servicios juntos en Render (New > Blueprint). Pasos en RENDER.md
+projects:
+  - name: agroveterinaria
+    environments:
+      - name: produccion
+        services:
+          - type: pserv
+            name: agroveterinaria-mysql
+            runtime: docker
+            rootDir: mysql # así un cambio en el back no reinicia la base
+            region: virginia
+            plan: 0.5c-512mb
+            maxShutdownDelaySeconds: 120
+            disk:
+              name: datos
+              mountPath: /var/lib/mysql
+              sizeGB: 1
+            envVars:
+              - key: MYSQL_DATABASE
+                value: db_agroveterinaria
+              - key: MYSQL_USER
+                value: agro
+              - key: MYSQL_PASSWORD
+                generateValue: true
+              - key: MYSQL_ROOT_PASSWORD
+                generateValue: true
+
+          - type: pserv
+            name: agroveterinaria-back
+            runtime: docker
+            region: virginia
+            plan: 0.5c-512mb
+            envVars:
+              - key: DB_HOST
+                fromService:
+                  type: pserv
+                  name: agroveterinaria-mysql
+                  property: host
+              - key: SPRING_DATASOURCE_URL # Spring completa ${DB_HOST}
+                value: jdbc:mysql://${DB_HOST}:3306/db_agroveterinaria?serverTimezone=America/Lima
+              - key: SPRING_DATASOURCE_USERNAME
+                value: agro
+              - key: SPRING_DATASOURCE_PASSWORD
+                fromService:
+                  type: pserv
+                  name: agroveterinaria-mysql
+                  envVarKey: MYSQL_PASSWORD
+              - key: JWT_SECRET
+                generateValue: true
+              - key: APP_COOKIE_SEGURA
+                value: 'true'
+              - key: SERVER_FORWARD_HEADERS_STRATEGY # detrás del front: ver la IP y el https reales
+                value: native
+              - key: APP_ADMIN_USUARIO # Render los pide al crear el proyecto
+                sync: false
+              - key: APP_ADMIN_CONTRASENA
+                sync: false
+
+          - type: web
+            name: agroveterinaria
+            runtime: docker
+            repo: https://github.com/enzos112/agroveterinaria-frontend
+            branch: main
+            region: virginia
+            plan: free
+            healthCheckPath: /
+            envVars:
+              - key: BACK_HOST
+                fromService:
+                  type: pserv
+                  name: agroveterinaria-back
+                  property: host

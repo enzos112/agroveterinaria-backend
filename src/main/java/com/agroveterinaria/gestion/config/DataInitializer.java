@@ -6,6 +6,7 @@ import com.agroveterinaria.gestion.repository.UnidadMedidaRepository;
 import com.agroveterinaria.gestion.repository.UsuarioRepository;
 import com.agroveterinaria.gestion.service.HistorialPrecios;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,13 @@ public class DataInitializer implements CommandLineRunner {
     private final UnidadMedidaRepository unidadRepository;
     private final HistorialPrecios historialPrecios;
 
+    @Value("${app.admin-usuario:admin}")
+    private String adminUsuario;
+
+    /** Va en secretos.properties o en la variable APP_ADMIN_CONTRASENA, nunca en el código: el repositorio es público. */
+    @Value("${app.admin-contrasena:}")
+    private String adminContrasena;
+
     /** Las únicas unidades del sistema. Los envases (saco, caja, bolsa) se escriben en cada producto. */
     private static final Map<String, String> UNIDADES = Map.of("KILOGRAMOS", "KG", "UNIDAD", "UND", "MILILITROS", "ML", "METROS", "M", "LITROS", "L", "SACO", "SACO");
 
@@ -34,24 +42,22 @@ public class DataInitializer implements CommandLineRunner {
             unidadRepository.save(unidad);
         });
         historialPrecios.anotarIniciales();
-        if (usuarioRepository.findByNombreUsuario("admin").isEmpty()) {
+        // Solo con la base vacía: si después cambian el nombre del administrador, no se crea otro
+        if (usuarioRepository.count() == 0) {
+            if (adminContrasena == null || adminContrasena.isBlank()) {
+                throw new IllegalStateException("Falta app.admin-contrasena (APP_ADMIN_CONTRASENA) para crear el primer administrador.");
+            }
 
             Usuario admin = new Usuario();
-            admin.setNombreUsuario("admin");
+            admin.setNombreUsuario(adminUsuario);
 
-            admin.setContrasena(passwordEncoder.encode("clave-de-prueba"));
+            admin.setContrasena(passwordEncoder.encode(adminContrasena));
 
             admin.setNombreCompleto("Administrador Principal");
             admin.setRol(Usuario.Rol.ADMIN);
             admin.setActivo(true);
 
             usuarioRepository.save(admin);
-
-            System.out.println("---------------------------------------------");
-            System.out.println(" USUARIO ADMIN CREADO (VERSIÓN ESPAÑOL)");
-            System.out.println(" User: admin");
-            System.out.println(" Pass: clave-de-prueba");
-            System.out.println("---------------------------------------------");
         }
     }
 }

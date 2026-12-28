@@ -1,0 +1,8 @@
+[mysqld]
+# Subcarpeta: la raíz del disco puede traer lost+found y MySQL exige una carpeta vacía
+datadir=/var/lib/mysql/datos
+# Para caber en 512 MB
+performance_schema=OFF
+innodb_buffer_pool_size=96M
+max_connections=40
+mysqlx=OFF
