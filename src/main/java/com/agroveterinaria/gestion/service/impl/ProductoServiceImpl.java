@@ -61,6 +61,7 @@ public class ProductoServiceImpl implements ProductoService {
         producto.setCategoria(categoria);
         producto.setMarca(marca);
         producto.setUnidadMedida(unidad);
+        producto.setMedida(medidaPara(unidad, dto.getMedida()));
 
         if (dto.getProveedorId() != null) {
             Proveedor proveedor = proveedorRepository.findById(dto.getProveedorId())
@@ -130,6 +131,7 @@ public class ProductoServiceImpl implements ProductoService {
             });
             producto.setUnidadMedida(u);
         }
+        producto.setMedida(medidaPara(producto.getUnidadMedida(), dto.getMedida()));
         suelta(producto).ifPresent(v -> {
             v.setPrecioVentaPublico(dto.getPrecioVenta());
             v.setMargen(dto.getMargen());
@@ -205,6 +207,7 @@ public class ProductoServiceImpl implements ProductoService {
         envase.setSePuedeAbrir(true);
 
         producto.setUnidadMedida(unidad);
+        producto.setMedida(medidaPara(unidad, producto.getMedida()));
         producto.setPrecioCompra(producto.getPrecioCompra().divide(dto.getContenido(), 2, RoundingMode.HALF_UP).max(new BigDecimal("0.01")));
         producto.setPrecioVenta(dto.getPrecioVenta());
         producto.setStockMinimo(dto.getContenido().multiply(BigDecimal.valueOf(producto.getStockMinimo())).intValue());
@@ -253,11 +256,11 @@ public class ProductoServiceImpl implements ProductoService {
                 + ". No se puede vender a S/ " + variante.getPrecioVentaPublico() + ".");
     }
 
-    /** Por parte del nombre o por el código de barras completo. */
+    /** Por parte del nombre con su medida, con o sin espacios («500ml»), o por el código de barras completo. */
     @Override
     @Transactional(readOnly = true)
     public List<ProductoResponseDTO> buscarPorNombre(String termino) {
-        return mapToDTO(productoRepository.findByNombreContainingIgnoreCaseOrCodigoBarrasOrderByNombreAscIdAsc(termino, termino.trim()));
+        return mapToDTO(productoRepository.buscar(termino.toLowerCase().replace(" ", ""), termino.trim()));
     }
 
     @Override
@@ -329,6 +332,14 @@ public class ProductoServiceImpl implements ProductoService {
         return VarianteProducto.UnidadMedida.UNIDAD;
     }
 
+    /** A granel no hay medida: el kilo suelto diría «50 KG» por el saco del que sale. */
+    private static String medidaPara(UnidadMedida unidad, String medida) {
+        return switch (medidaDe(unidad)) {
+            case KG, LITRO, ML, METRO -> null;
+            case UNIDAD, CAJA -> medida;
+        };
+    }
+
     private ProductoResponseDTO mapToDTO(Producto entidad) {
         return mapToDTO(List.of(entidad)).getFirst();
     }
@@ -347,7 +358,9 @@ public class ProductoServiceImpl implements ProductoService {
                                          Map<Long, List<LoteProducto>> lotes, Map<Long, BigDecimal> minimos) {
         ProductoResponseDTO dto = new ProductoResponseDTO();
         dto.setId(entidad.getId());
-        dto.setNombre(entidad.getNombre());
+        dto.setNombre(entidad.nombreConMedida());
+        dto.setNombreBase(entidad.getNombre());
+        dto.setMedida(entidad.getMedida());
         dto.setDescripcion(entidad.getDescripcion());
         dto.setCategoria(entidad.getCategoria().getNombre());
 
@@ -390,7 +403,7 @@ public class ProductoServiceImpl implements ProductoService {
         VarianteResponseDTO dto = new VarianteResponseDTO();
         dto.setId(v.getId());
         String marca = v.getProducto().getMarca() != null ? " - " + v.getProducto().getMarca().getNombre() : "";
-        dto.setNombreCompleto(v.getProducto().getNombre() + marca + " (" + v.getNombreVariante() + ")");
+        dto.setNombreCompleto(v.getProducto().nombreConMedida() + marca + " (" + v.getNombreVariante() + ")");
         dto.setNombre(v.getNombreVariante());
         dto.setFactorConversion(v.getFactorConversion());
         dto.setStockMinimoAlerta(v.getStockMinimoAlerta());

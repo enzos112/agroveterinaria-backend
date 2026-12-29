@@ -18,6 +18,6 @@ public interface VarianteProductoRepository extends JpaRepository<VarianteProduc
 
     /** Todo el catálogo en una consulta: lo que se cargue después en la misma transacción ya no lo pide fila por fila. */
     @Query("SELECT v FROM VarianteProducto v JOIN FETCH v.producto p LEFT JOIN FETCH p.categoria LEFT JOIN FETCH p.marca " +
-            "LEFT JOIN FETCH p.unidadMedida LEFT JOIN FETCH p.proveedor ORDER BY p.nombre, p.id, v.factorConversion, v.id")
+            "LEFT JOIN FETCH p.unidadMedida LEFT JOIN FETCH p.proveedor ORDER BY p.nombre, p.medida, p.id, v.factorConversion, v.id")
     List<VarianteProducto> catalogo();
 }

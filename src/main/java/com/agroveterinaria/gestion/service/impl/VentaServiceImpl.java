@@ -103,7 +103,7 @@ public class VentaServiceImpl implements VentaService {
                 }
                 // Lo vencido sí se puede rematar por debajo del costo
                 if (!item.isVencido() && item.getPrecioUnitarioPactado().compareTo(minimo) < 0) {
-                    throw new IllegalArgumentException("El precio de " + variante.getProducto().getNombre()
+                    throw new IllegalArgumentException("El precio de " + variante.getProducto().nombreConMedida()
                             + " (" + variante.getNombreVariante() + ") no puede bajar de S/ " + minimo + ".");
                 }
                 detalle.setCostoUnitario(minimo);
@@ -318,7 +318,7 @@ public class VentaServiceImpl implements VentaService {
     private static String nombre(DetalleVenta detalle) {
         VarianteProducto variante = detalle.getVariante();
         return variante != null
-                ? variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")" + (detalle.isVencido() ? " vencido" : "")
+                ? variante.getProducto().nombreConMedida() + " (" + variante.getNombreVariante() + ")" + (detalle.isVencido() ? " vencido" : "")
                 : detalle.getServicio().getNombre();
     }
 
@@ -328,7 +328,7 @@ public class VentaServiceImpl implements VentaService {
         if (variante == null || variante.getProducto().getUnidadMedida() == null
                 || !variante.getProducto().getUnidadMedida().getNombre().equalsIgnoreCase(variante.getNombreVariante())
                 || variante.getUnidadMedida() == VarianteProducto.UnidadMedida.UNIDAD && !variante.getNombreVariante().equalsIgnoreCase("UNIDAD")) return nombre(detalle);
-        return variante.getProducto().getNombre() + (detalle.isVencido() ? " vencido" : "");
+        return variante.getProducto().nombreConMedida() + (detalle.isVencido() ? " vencido" : "");
     }
 
     /** Sin esto se podría vender bajo el costo mandando un total menor o un descuento. */

@@ -17,7 +17,7 @@ public record LineaVendida(Long ventaId, LocalDateTime fecha, String producto, S
     public static LineaVendida de(DetalleVenta d) {
         VarianteProducto v = d.getVariante();
         Producto p = v == null ? null : v.getProducto();
-        return new LineaVendida(d.getVenta().getId(), d.getVenta().getFechaVenta(), p == null ? null : p.getNombre(),
+        return new LineaVendida(d.getVenta().getId(), d.getVenta().getFechaVenta(), p == null ? null : p.nombreConMedida(),
                 v == null ? null : v.getNombreVariante(), d.getServicio() == null ? null : d.getServicio().getNombre(),
                 d.getCantidad(), d.getCantidadDevuelta(), d.getSubtotal(), d.getCostoUnitario(),
                 p == null ? null : p.getPrecioCompra(), v == null ? null : v.getFactorConversion(), p == null ? null : p.getId(),

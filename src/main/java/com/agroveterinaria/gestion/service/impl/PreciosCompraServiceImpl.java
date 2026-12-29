@@ -117,7 +117,7 @@ public class PreciosCompraServiceImpl implements PreciosCompraService {
                     conCompras.size() == 1 ? "Solo hay compras de un mes" : numero(cambio(primero.promedio(), ultimo.promedio()).abs()) + " desde " + NOMBRE_MES.format(primero.mes())));
             tarjetas.add(new Tarjeta("Proveedor más barato", filasProveedor.getFirst().getFirst(), TEXTO, "Promedio de todo el período"));
         }
-        return new ReporteTablas("precios", "Historial de precios: " + v.getProducto().getNombre() + " (" + v.getNombreVariante() + ")", desde, hoy, tarjetas, List.of(
+        return new ReporteTablas("precios", "Historial de precios: " + v.getProducto().nombreConMedida() + " (" + v.getNombreVariante() + ")", desde, hoy, tarjetas, List.of(
                 Seccion.de("Por mes", "El promedio toma en cuenta la cantidad: una compra de 100 pesa más que una de 2.", "No hubo compras en estos meses.",
                         List.of(col("Mes", TEXTO), col("Costo promedio", SOLES), col("Cambio", SOLES), col("Cambio %", PORCENTAJE), col("Más barato", SOLES), col("Más caro", SOLES),
                                 col("Cantidad", CANTIDAD)), filasMes),

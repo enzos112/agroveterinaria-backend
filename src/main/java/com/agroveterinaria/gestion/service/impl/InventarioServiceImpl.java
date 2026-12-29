@@ -222,7 +222,7 @@ public class InventarioServiceImpl implements InventarioService {
     }
 
     private static String nombre(VarianteProducto variante) {
-        return variante.getProducto().getNombre() + " (" + variante.getNombreVariante() + ")";
+        return variante.getProducto().nombreConMedida() + " (" + variante.getNombreVariante() + ")";
     }
 
     private static String texto(BigDecimal cantidad) {

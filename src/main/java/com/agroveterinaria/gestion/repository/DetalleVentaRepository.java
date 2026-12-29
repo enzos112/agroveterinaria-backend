@@ -13,7 +13,8 @@ public interface DetalleVentaRepository extends JpaRepository<DetalleVenta, Long
 
     /** Lo vendido que el cliente conserva: sin ventas anuladas ni productos devueltos. */
     @Query("""
-            SELECT new com.agroveterinaria.gestion.reporte.LineaVendida(v.id, v.fechaVenta, p.nombre, va.nombreVariante, s.nombre,
+            SELECT new com.agroveterinaria.gestion.reporte.LineaVendida(v.id, v.fechaVenta,
+                   CASE WHEN p.medida IS NULL THEN p.nombre ELSE CONCAT(p.nombre, ' ', p.medida) END, va.nombreVariante, s.nombre,
                    d.cantidad, d.cantidadDevuelta, d.subtotal, d.costoUnitario, p.precioCompra, va.factorConversion, p.id, c.nombre)
             FROM DetalleVenta d JOIN d.venta v LEFT JOIN d.variante va LEFT JOIN va.producto p LEFT JOIN p.categoria c LEFT JOIN d.servicio s
             WHERE v.estado <> 'ANULADO' AND d.cantidad > d.cantidadDevuelta AND v.fechaVenta >= :inicio AND v.fechaVenta < :fin

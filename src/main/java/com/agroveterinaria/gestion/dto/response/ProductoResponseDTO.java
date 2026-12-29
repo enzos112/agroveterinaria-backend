@@ -8,7 +8,9 @@ import java.util.List;
 @Data
 public class ProductoResponseDTO {
     private Long id;
-    private String nombre;
+    private String nombre; // con la medida, para mostrar
+    private String nombreBase; // sin la medida, para editar
+    private String medida;
     private String descripcion;
     private String categoria;
     private String marca;

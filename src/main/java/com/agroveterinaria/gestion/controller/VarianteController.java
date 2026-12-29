@@ -43,7 +43,7 @@ public class VarianteController {
                     map.put("margen", v.getMargen());
                     map.put("tieneVencimiento", padre != null && padre.isTieneVencimiento());
 
-                    String nombreProd = (padre != null) ? padre.getNombre() : "Sin Nombre";
+                    String nombreProd = (padre != null) ? padre.nombreConMedida() : "Sin Nombre";
                     String nombreVar = (v.getNombreVariante() != null) ? v.getNombreVariante() : "";
                     map.put("nombreCompleto", nombreProd + " - " + nombreVar);
 

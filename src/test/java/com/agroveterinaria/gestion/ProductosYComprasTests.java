@@ -70,6 +70,21 @@ class ProductosYComprasTests {
     }
 
     @Test
+    void laMedidaDistingueLosTamanosYNoVaEnLoQueSeVendeAGranel() throws Exception {
+        String nombre = unico();
+        conMedida(nombre, "UNIDAD", "500 ML").andExpect(status().isOk());
+        conMedida(nombre, "UNIDAD", "250 ML").andExpect(status().isOk());
+        buscar(nombre).andExpect(jsonPath("$[*].nombre", contains(nombre + " 250 ML", nombre + " 500 ML")))
+                .andExpect(jsonPath("$[*].nombreBase", contains(nombre, nombre)));
+        for (String termino : List.of(nombre + " 500", nombre.toLowerCase() + " 500ml", nombre + " 500 ML")) {
+            buscar(termino).andExpect(jsonPath("$[*].medida", contains("500 ML")))
+                    .andExpect(jsonPath("$[0].presentaciones[0].nombreCompleto", startsWith(nombre + " 500 ML - ")));
+        }
+        for (String mala : List.of("500", "500ML", "0 ML", "500 SACOS", "")) conMedida(unico(), "UNIDAD", mala).andExpect(status().isBadRequest());
+        conMedida(unico(), "KILOGRAMO", "50 KG").andExpect(status().isOk()).andExpect(jsonPath("$.medida").value(nullValue()));
+    }
+
+    @Test
     void laBusquedaSaleOrdenadaPorNombre() throws Exception {
         String prefijo = unico();
         alimento(prefijo + " B");
@@ -91,7 +106,7 @@ class ProductosYComprasTests {
 
         String marca = a.datos().getMarca().getNombre();
         String esperado = """
-                {"id":%d,"nombre":"%s","descripcion":null,"categoria":"%s","marca":"%s","tieneVencimiento":false,
+                {"id":%d,"nombre":"%s","nombreBase":"%s","medida":null,"descripcion":null,"categoria":"%s","marca":"%s","tieneVencimiento":false,
                  "precioVenta":10.00,"precioCompra":3.33,"stock":66.000,"stockMinimo":5,"unidadMedidaId":%d,"unidadMedida":"KILOGRAMO",
                  "proveedorId":%d,"codigoBarras":"%s","presentaciones":[
                   {"id":%d,"nombre":"KILOGRAMO","nombreCompleto":"%s - %s (KILOGRAMO)","factorConversion":1.00,"precioVenta":10.00,
@@ -103,7 +118,7 @@ class ProductosYComprasTests {
                    "precioMayorista":null,"margen":null,"precioMinimo":100.00,"stockMinimoAlerta":5.00,"stockActual":2.00,"stockVencido":0,"unidad":"UNIDAD",
                    "sePuedeAbrir":true,"stockBajo":true,"fechaVencimientoMasProxima":"%s","lotes":[
                     {"id":%d,"fechaVencimiento":"%s","stock":2.00}]}]}
-                """.formatted(a.id(), a.nombre(), a.datos().getCategoria().getNombre(), marca, a.datos().getUnidadMedida().getId(),
+                """.formatted(a.id(), a.nombre(), a.nombre(), a.datos().getCategoria().getNombre(), marca, a.datos().getUnidadMedida().getId(),
                 a.datos().getProveedor().getId(), a.codigo(), a.kilo(), a.nombre(), marca, VENCIDO, l.get(1), VENCIDO, l.get(3), VENCE,
                 l.get(4), VENCE, l.get(0), a.saco(), a.nombre(), marca, VENCE, l.get(2), VENCE);
         buscar(a.nombre()).andExpect(content().json("[" + esperado + "]", JsonCompareMode.STRICT));
@@ -331,6 +346,19 @@ class ProductosYComprasTests {
         long id = numero(json, "$.id");
         return new Alimento(id, numero(json, "$.presentaciones[0].id"), numero(json, "$.presentaciones[1].id"), nombre, codigo,
                 productos.findById(id).orElseThrow());
+    }
+
+    ResultActions conMedida(String nombre, String unidad, String medida) throws Exception {
+        Producto base = alimento(unico()).datos();
+        UnidadMedida u = unidades.findAll().stream().filter(x -> x.getNombre().equals(unidad)).findFirst().orElseGet(() -> {
+            UnidadMedida nueva = new UnidadMedida();
+            nueva.setNombre(unidad);
+            nueva.setAbreviatura("UN");
+            return unidades.save(nueva);
+        });
+        return pedir(HttpMethod.POST, "/api/productos", """
+                {"nombre":"%s","medida":"%s","tieneVencimiento":false,"categoriaId":%d,"marcaId":%d,"unidadMedidaId":%d,"precioCompra":5,"precioVenta":10}
+                """.formatted(nombre, medida, base.getCategoria().getId(), base.getMarca().getId(), u.getId()));
     }
 
     void conStockYCompra(String nombre) throws Exception {

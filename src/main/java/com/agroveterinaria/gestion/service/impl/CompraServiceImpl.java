@@ -156,7 +156,7 @@ public class CompraServiceImpl implements CompraService {
         Map<Long, BigDecimal> minimos = inventarioService.preciosMinimos(variantes);
         List<CompraRegistradaDTO.PrecioBajo> bajos = variantes.stream()
                 .filter(v -> v.getPrecioVentaPublico().compareTo(minimos.get(v.getId())) < 0)
-                .map(v -> new CompraRegistradaDTO.PrecioBajo(v.getId(), v.getProducto().getNombre() + " (" + v.getNombreVariante() + ")",
+                .map(v -> new CompraRegistradaDTO.PrecioBajo(v.getId(), v.getProducto().nombreConMedida() + " (" + v.getNombreVariante() + ")",
                         v.getPrecioVentaPublico(), minimos.get(v.getId())))
                 .toList();
         for (CompraRegistradaDTO.PrecioBajo bajo : bajos) {
@@ -183,7 +183,7 @@ public class CompraServiceImpl implements CompraService {
         return detalleCompraRepository.porPagarA(proveedorId).stream()
                 .collect(Collectors.groupingBy(DetalleCompra::getCompra, LinkedHashMap::new, Collectors.toList())).entrySet().stream()
                 .map(e -> new CompraPorPagarDTO(e.getKey(), e.getKey().getOrden() == null ? null : e.getKey().getOrden().getId(), e.getValue().stream()
-                        .map(d -> new CompraPorPagarDTO.Linea(d.getId(), d.getVariante().getProducto().getNombre(), d.getVariante().getNombreVariante(),
+                        .map(d -> new CompraPorPagarDTO.Linea(d.getId(), d.getVariante().getProducto().nombreConMedida(), d.getVariante().getNombreVariante(),
                                 d.getCantidadComprada(), d.getCostoUnitario())).toList())).toList();
     }
 

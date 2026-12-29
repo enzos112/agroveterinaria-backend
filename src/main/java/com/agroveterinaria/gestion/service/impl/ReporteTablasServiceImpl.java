@@ -101,7 +101,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                 valorVenta = valorVenta.add(aLaVenta);
                 if (hay.signum() > 0) conStock++;
                 enUnidadBase = enUnidadBase.add(hay.multiply(factor(v)));
-                stock.add(fila(p.getCodigoBarras(), p.getNombre(), v.getNombreVariante(), p.getCategoria().getNombre(),
+                stock.add(fila(p.getCodigoBarras(), p.nombreConMedida(), v.getNombreVariante(), p.getCategoria().getNombre(),
                         p.getMarca() == null ? null : p.getMarca().getNombre(), p.getProveedor() == null ? null : p.getProveedor().getNombreEmpresa(),
                         unidad(v.getUnidadMedida()), hay, minimo, estado(hay, minimo),
                         costo, precio, margen(precio.subtract(costo), precio), alCosto, aLaVenta));
@@ -109,7 +109,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
             if (enUnidadBase.compareTo(minimoProducto) > 0) continue;
             if (enUnidadBase.signum() <= 0) agotados++;
             BigDecimal falta = minimoProducto.subtract(enUnidadBase);
-            reponer.add(fila(p.getNombre(), p.getUnidadMedida() == null ? null : p.getUnidadMedida().getNombre(), enUnidadBase, minimoProducto, falta,
+            reponer.add(fila(p.nombreConMedida(), p.getUnidadMedida() == null ? null : p.getUnidadMedida().getNombre(), enUnidadBase, minimoProducto, falta,
                     p.getProveedor() == null ? null : p.getProveedor().getNombreEmpresa(), p.getProveedor() == null ? null : p.getProveedor().getTelefono(),
                     p.getPrecioCompra(), valor(falta, p.getPrecioCompra())));
         }
@@ -125,7 +125,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                 vencido = vencido.add(alCosto);
                 lotesVencidos++;
             }
-            filasLotes.add(fila(v.getProducto().getNombre(), v.getNombreVariante(), l.getNumeroLote(), l.getFechaIngreso(), l.getFechaVencimiento(), dias,
+            filasLotes.add(fila(v.getProducto().nombreConMedida(), v.getNombreVariante(), l.getNumeroLote(), l.getFechaIngreso(), l.getFechaVencimiento(), dias,
                     l.getStockActual(), alCosto, dias == null ? "No vence" : dias < 0 ? "Vencido" : dias <= DIAS_AVISO ? "Por vencer" : "Vigente"));
         }
 
@@ -194,10 +194,10 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                     proveedor = p.getProveedor() == null ? null : p.getProveedor().getNombreEmpresa();
             for (VarianteProducto v : presentaciones) {
                 BigDecimal suyo = vendible.getOrDefault(v.getId(), ZERO), suMinimo = minimo(v, presentaciones), costo = costos.get(v.getId()), precio = v.getPrecioVentaPublico();
-                todos.add(fila(estado(suyo, suMinimo), p.getNombre(), v.getNombreVariante(), marca, p.getCategoria().getNombre(), suyo, suMinimo, costo, precio,
+                todos.add(fila(estado(suyo, suMinimo), p.nombreConMedida(), v.getNombreVariante(), marca, p.getCategoria().getNombre(), suyo, suMinimo, costo, precio,
                         valorCompra.getOrDefault(v.getId(), ZERO), valor(suyo, precio), proveedor));
             }
-            if (agotado || bajo) (agotado ? agotados : bajos).add(fila(estado, p.getNombre(), marca, hay, unidad, minimo, minimo.subtract(hay), proveedor,
+            if (agotado || bajo) (agotado ? agotados : bajos).add(fila(estado, p.nombreConMedida(), marca, hay, unidad, minimo, minimo.subtract(hay), proveedor,
                     p.getProveedor() == null ? null : p.getProveedor().getTelefono()));
         });
         List<List<Object>> porPedir = new ArrayList<>(agotados);
@@ -369,7 +369,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
             VarianteProducto v = l.getVariante();
             BigDecimal valor = valor(a.getCantidad(), costos.get(v.getId()));
             porMotivo.computeIfAbsent(a.getMotivo(), m -> new ArrayList<>()).add(valor);
-            detalle.add(fila(a.getFecha(), v.getProducto().getNombre(), v.getNombreVariante(), l.getNumeroLote(), l.getFechaVencimiento(),
+            detalle.add(fila(a.getFecha(), v.getProducto().nombreConMedida(), v.getNombreVariante(), l.getNumeroLote(), l.getFechaVencimiento(),
                     motivo(a.getMotivo()), a.getCantidad(), valor, nombre(a.getUsuario())));
         }
         BigDecimal perdido = ZERO;
@@ -417,7 +417,7 @@ public class ReporteTablasServiceImpl implements ReporteTablasService {
                     case DEUDA -> "Deuda";
                 })).toList();
         List<List<Object>> productos = detalleCompraRepository.deComprasEntre(desde, hasta).stream().map(d -> fila(d.getCompra().getFechaCompra(),
-                d.getCompra().getNumeroDocumento(), d.getCompra().getProveedor().getNombreEmpresa(), d.getVariante().getProducto().getNombre(),
+                d.getCompra().getNumeroDocumento(), d.getCompra().getProveedor().getNombreEmpresa(), d.getVariante().getProducto().nombreConMedida(),
                 d.getVariante().getNombreVariante(), d.getCantidadComprada(), d.getCantidadBonificacion(), d.getCostoUnitario(), d.getSubtotal())).toList();
         LocalDateTime inicio = desde.atStartOfDay(), fin = hasta.plusDays(1).atStartOfDay();
         List<List<Object>> pagos = Stream.concat(

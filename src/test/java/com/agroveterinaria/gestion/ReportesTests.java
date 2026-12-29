@@ -162,6 +162,21 @@ class ReportesTests {
     }
 
     @Test
+    void dosTamanosDelMismoProductoNoSeSuman() throws Exception {
+        String nombre = unico(), rango = "?desde=2020-05-01&hasta=2020-05-31";
+        for (String medida : List.of("250 ML", "500 ML")) {
+            VarianteProducto v = producto(nombre, "5", "10", 1, "UNIDAD");
+            v.getProducto().setMedida(medida);
+            productos.save(v.getProducto());
+            detalle(venta(LocalDateTime.of(2020, 5, 4, 10, 0), "10", Venta.EstadoVenta.PAGADO, null), v, null, "1", "0", "10", "5");
+        }
+        for (String medida : List.of("250 ML", "500 ML")) {
+            assertFila(ver("ventas", rango), "Productos vendidos", nombre + " " + medida, "{\"Cantidad\":1,\"Ganancia\":5}");
+            assertTrue(cuerpo("/api/reportes" + rango).contains(nombre + " " + medida + " (SUELTO)"));
+        }
+    }
+
+    @Test
     void ventasCuadraConElReporteDeGanancias() throws Exception {
         String rango = "?desde=2021-03-01&hasta=2021-03-31";
         LocalDateTime dia = LocalDateTime.of(2021, 3, 31, 23, 59);

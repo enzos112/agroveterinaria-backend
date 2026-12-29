@@ -27,7 +27,7 @@ public record OrdenCompraDTO(Long id, Long proveedorId, String proveedor, String
 
     public static OrdenCompraDTO de(OrdenCompra o, Long compraId) {
         return new OrdenCompraDTO(o.getId(), o.getProveedor().getId(), o.getProveedor().getNombreEmpresa(), o.getProveedor().getRuc(), o.getFecha(), o.getFechaConfirmacion(), o.getEstado(),
-                o.getNota(), o.getDetalles().stream().map(d -> new Linea(d.getVariante().getId(), d.getVariante().getProducto().getNombre(),
+                o.getNota(), o.getDetalles().stream().map(d -> new Linea(d.getVariante().getId(), d.getVariante().getProducto().nombreConMedida(),
                 d.getVariante().getNombreVariante(), d.getCantidad(), d.getCantidadConfirmada(),
                 d.getCostoUnitario(), total(List.of(d)))).toList(), total(o.getDetalles()), compraId,
                 o.getMontoPagado() == null ? null : new Pago(o.getMontoPagado(), o.getFechaPago(), o.getMetodoPago()));

@@ -85,7 +85,7 @@ public class BoletaServiceImpl implements BoletaService {
     }
 
     private static double parecido(String texto, VarianteProducto v) {
-        return LectorBoleta.parecido(texto, v.getProducto().getNombre(), Objects.requireNonNullElse(v.getNombreVariante(), ""));
+        return LectorBoleta.parecido(texto, v.getProducto().nombreConMedida(), Objects.requireNonNullElse(v.getNombreVariante(), ""));
     }
 
     @Override
@@ -169,7 +169,7 @@ public class BoletaServiceImpl implements BoletaService {
             BigDecimal recibido = sumar(suyos, DetalleCompra::getCantidadComprada), regalo = sumar(suyos, DetalleCompra::getCantidadBonificacion);
             BigDecimal costo = suyos.isEmpty() ? null
                     : sumar(suyos, d -> d.getCantidadComprada().multiply(d.getCostoUnitario())).divide(recibido, 2, RoundingMode.HALF_UP);
-            filas.add(comparar(id, v.getProducto().getNombre(), v.getNombreVariante(),
+            filas.add(comparar(id, v.getProducto().nombreConMedida(), v.getNombreVariante(),
                     pedido.stream().filter(d -> d.getVariante().getId().equals(id)).map(DetalleOrden::esperada).findFirst().orElse(null),
                     enBoleta.isEmpty() ? null : sumar(enBoleta, LineaBoleta::getCantidad), !lineas.isEmpty(), recibido, regalo, costo,
                     enBoleta.stream().map(LineaBoleta::getPrecio).filter(p -> p != null && p.signum() > 0).findFirst().orElse(null)));
@@ -184,7 +184,7 @@ public class BoletaServiceImpl implements BoletaService {
         return new CompraDetalleDTO(compra, compra.getOrden() == null ? null : compra.getOrden().getId(),
                 boleta.map(BoletaCompraRepository.Datos::getNombre).orElse(null), boleta.map(BoletaCompraRepository.Datos::getFecha).orElse(null),
                 lineas.stream().map(l -> new Linea(l.getId(), l.getTexto(), l.getCantidad(), l.getPrecio(), l.getVariante() == null ? null : l.getVariante().getId(),
-                        l.getVariante() == null ? null : l.getVariante().getProducto().getNombre() + " - " + l.getVariante().getNombreVariante())).toList(),
+                        l.getVariante() == null ? null : l.getVariante().getProducto().nombreConMedida() + " - " + l.getVariante().getNombreVariante())).toList(),
                 filas, porReclamar);
     }
 

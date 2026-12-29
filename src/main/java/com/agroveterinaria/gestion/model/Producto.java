@@ -21,6 +21,10 @@ public class Producto {
     @Column(nullable = false, length = 100)
     private String nombre;
 
+    /** Cuánto trae cada uno: «500 ML». Null si no hace falta o si se vende a granel. */
+    @Column(length = 20)
+    private String medida;
+
     @Column(columnDefinition = "TEXT")
     private String descripcion;
 
@@ -72,4 +76,9 @@ public class Producto {
 
     @Column(unique = true)
     private String codigoBarras;
+
+    /** Como se muestra en todas partes: sin la medida se confundirían el de 250 ML y el de 500 ML. */
+    public String nombreConMedida() {
+        return medida == null ? nombre : nombre + " " + medida;
+    }
 }

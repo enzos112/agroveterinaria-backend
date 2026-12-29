@@ -80,7 +80,7 @@ public class ReporteServiceImpl implements ReporteService {
         return variantes.stream().filter(v -> vendible.containsKey(v.getId()))
                 .collect(Collectors.groupingBy(VarianteProducto::getProducto, LinkedHashMap::new, Collectors.toList())).entrySet().stream().map(e -> {
                     Producto p = e.getKey();
-                    return new PocoVendido(p.getNombre() + (p.getMarca() == null ? "" : " - " + p.getMarca().getNombre()), vendido.getOrDefault(p.getId(), BigDecimal.ZERO),
+                    return new PocoVendido(p.nombreConMedida() + (p.getMarca() == null ? "" : " - " + p.getMarca().getNombre()), vendido.getOrDefault(p.getId(), BigDecimal.ZERO),
                             sumar(e.getValue(), v -> vendible.get(v.getId()).multiply(v.getFactorConversion())).stripTrailingZeros(),
                             p.getUnidadMedida() == null ? "" : p.getUnidadMedida().getNombre(),
                             sumar(e.getValue(), v -> vendible.get(v.getId()).multiply(costos.get(v.getId()))).setScale(2, RoundingMode.HALF_UP), ultimas.get(p.getId()));

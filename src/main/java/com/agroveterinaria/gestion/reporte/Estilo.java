@@ -21,10 +21,10 @@ public final class Estilo {
     static final String TITULO = "Reporte de ventas y ganancias";
 
     static final Color TINTA = new Color(0x0F172A);
-    static final Color TINTA_MEDIA = new Color(0x1B2D5E);
-    static final Color AZUL = new Color(0x2C50A8);
+    static final Color TINTA_MEDIA = new Color(0x10233F);
+    static final Color AZUL = new Color(0x1F4680);
     static final Color AZUL_MEDIO = new Color(0x06B6D4);
-    static final Color AZUL_SUAVE = new Color(0xDFE8FA);
+    static final Color AZUL_SUAVE = new Color(0xDFE8F3);
     // El verde solo dice «bien»: ganancia y estados en orden
     static final Color VERDE = new Color(0x05503C);
     static final Color VERDE_SUAVE = new Color(0xD1FAE5);
